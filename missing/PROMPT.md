@@ -55,7 +55,7 @@ immutable; `missing show` lists the likely ones. An exact answer does not need t
      20 bytes all mean more runs.
 3. **Name the functions.** `missing show` looks ids up in public databases; anybody can write there, so a
    name can be wrong although its id fits. For an id nobody knows take any name first, get the body right,
-   and then try `missing words`, and `missing name` only when no real name fits. The id matters: solc orders functions by it, so a wrong one moves code.
+   and then try `missing words`, and `missing name` only when no real name fits. Do it early: solc orders functions by their ids, so one wrong id moves code and stack layout elsewhere and hides the real differences. Names can begin with a capital letter.
 4. **Recognise known parts**: OpenZeppelin, Solmate, Solady, Uniswap. Use the exact release that fits.
 5. **Write the whole contract, then walk along the differences.** The first one in a function mostly
    causes the later ones. Look at: the order of statements and of operands, `require` text or custom
