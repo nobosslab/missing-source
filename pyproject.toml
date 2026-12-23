@@ -2,7 +2,7 @@
 name = "missing-source"
 version = "0.1.0"
 description = "A Bittensor subnet that writes back the Solidity source of contracts that never published it"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11,<3.13"
 license = "MIT"
 dependencies = [
   "bittensor==11.3.17",
