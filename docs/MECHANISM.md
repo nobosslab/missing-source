@@ -85,9 +85,23 @@ size and any price.
 | write it all in inline assembly | the score falls with the share of assembly | `score.py` |
 | send the validator into its own network | only public addresses, and only the one that was checked | `test_wire.py` |
 | import files from the validator's disk | the compiler runs in an empty folder with a time limit | `test_score.py` |
+| an answer made to crash the check | it is tried five more times, holds up only its own contract, then counts 0 | `test_round.py` |
 | flood validators with junk | 10 answers a round; five useless ones in a row and the miner waits a day | `validator.py` |
 | put your own contract on the board | needs aged wallets, about 1,000 calls over two weeks and code older than the sample | `board.py` |
 | copy other validators' weights | commit-reveal is on; the work takes seconds for exact answers anyway | chain setting |
+
+## Is it right to publish such a source?
+
+The program is public already: it sits on the chain, and those who steal read bytecode with AI today. What is
+missing is the version its users can read. Still, a source makes a fault easier to find for everybody, and the first
+reader may not be a friend. So:
+
+- The board asks for sources, never for faults. There is no field for an exploit and no pay for one.
+- Whoever publishes a source keeps the contract off all later boards, which is what we want most. Boards of the
+  last two weeks stay open until they run out.
+- We hold back what we recovered ourselves for contracts with other people's money until somebody has audited it.
+  A miner on the subnet cannot do that and be paid, because validators must see the file. This is a cost
+  of the design. We name it instead of hiding it.
 
 ## Known limits
 

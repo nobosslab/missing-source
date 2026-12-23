@@ -12,7 +12,7 @@ use any model, tool or trick, validators cannot disagree, and there is nothing t
 subnets need a judge. Here the judge is a compiler.
 
 **Mechanism.** Paid only for improvement over the best known answer, first promise on chain wins, identities do not
-help, copies come too late, unearned pay is burned. 15 attacks are written down with their tests.
+help, copies come too late, unearned pay is burned. 16 attacks are written down with their tests.
 
 **Proof that it works.** BENCHMARK_SHORT
 

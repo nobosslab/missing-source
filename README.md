@@ -31,14 +31,30 @@ or press the button on the [page](https://nobosslab.com/missing-source/): it run
   in one go. It takes tools, search and many rounds with the compiler. That is what miners compete in.
 - **Certain to check.** A compiler run takes a second, and everybody who repeats it gets the same answer. No judge model,
   no hidden test set, no trust in the owner. The chain is the answer key.
-- **Wanted.** Chainalysis counted [36.7 million USD](https://www.chainalysis.com/) lost through unverified contracts from December 2025 to June 2026. Attackers
+- **Wanted.** Chainalysis counted [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost through unverified contracts from December 2025 to June 2026. Attackers
   already read bytecode with AI. Wallets, auditors, exchanges and the users of these contracts mostly do not.
-- **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,173 different programs. 60 of them,
+- **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,165 different programs. 60 of them,
   each used by at least three people, had no source on Sourcify or Etherscan's mirror. That is one chain and one day.
 
 ## What the reference miner can do
 
-BENCHMARK
+On December 22, 2026 we took 17 contracts from the day's board by lot, one draw with `random.seed(2026)`: all 5 small ones, 6 of the middle ones, 6 of the large ones.
+A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this repository got the address and the hint to look for published relatives, nothing else.
+
+| | contracts | byte for byte | instructions | time each |
+|---|---|---|---|---|
+| small | 5 | 5 | 264 to 2,188 | 1 to 10 minutes |
+| middle | 6 | 6 | 2,816 to 7,055 | 7 to 29 minutes |
+| large | 6 | LARGE | 11,711 to 15,527 | 12 to 54 minutes |
+
+They are routers, a bridge that held 34 ETH, order takers of trading firms, fake tokens. The honest limits: for two of the large ones
+the agent found an older, published relative and started from it. Names that no database knows are made up to fit
+their four-byte id and marked as guesses in the source, and so are constructors, which the deployed code does not
+contain. One router calls eight linked libraries that are contracts of their own; those are stubs in our answer.
+
+Every row, with sizes, compiler and the digest of the answer: [`benchmark/results.json`](benchmark/results.json). Six sources are in that folder, and
+`uv run missing check benchmark/0x….json` repeats the result. The others belong to contracts that hold or move other
+people's money, and nobody has audited them for us, so we show their digests and keep the sources.
 
 ## How it works
 

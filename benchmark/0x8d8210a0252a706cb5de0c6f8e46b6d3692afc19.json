@@ -1,0 +1,15 @@
+{
+ "address": "0x8d8210a0252a706cb5de0c6f8e46b6d3692afc19",
+ "compiler": "0.5.17",
+ "contract": "Main.sol:EtherBatchSender",
+ "sources": {
+  "Main.sol": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.5.17;\n\n/// Splits the ether sent along over many receivers in one transaction. No owner, no storage.\n/// The contract's name and the names of the arguments are guesses.\ncontract EtherBatchSender {\n    /// Pays amounts[i] wei to recipients[i]. If one payment fails, all are undone. Each receiver gets\n    /// 2300 gas only, so many contract wallets can not be paid.\n    /// DANGER: ether sent beyond the sum stays here, and then anybody can take it with a call of their\n    /// own, because the sum is not compared with what was sent.\n    function transfer(address payable[] calldata recipients, uint256[] calldata amounts) external payable {\n        for (uint256 i = 0; i < recipients.length; i++) {\n            recipients[i].transfer(amounts[i]);\n        }\n    }\n}\n"
+ },
+ "settings": {
+  "optimizer": {
+   "enabled": true,
+   "runs": 200
+  },
+  "evmVersion": "istanbul"
+ }
+}

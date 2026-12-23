@@ -23,7 +23,7 @@ Honest limits. This sets a price, it does not make the trick impossible, and the
 900 calls, 50 prepared wallets and the deployment of a full-size contract are about 35 million gas, 0.01 ether at the
 0.3 gwei people paid in December 2026. Such a fake is worth about 35 points where the whole board had 2200. If the
 honest miners solve little in a week, 35 points are a large part of what is paid, so the floor in the weights
-(DESIGN.md, Pay) is what protects the money, not this file. Real owners who hand in their own source are paid too;
+(docs/MECHANISM.md) is what protects the money, not this file. Real owners who hand in their own source are paid too;
 that is wanted, because the source becomes public. Whoever builds the first block of the day can try many hashes and
 so choose among samples, so from RANDAO_SINCE on the sample comes from the chain's own random number, which that
 builder can only take or leave. Source that is published only somewhere else (a repository, another chain) is not noticed.

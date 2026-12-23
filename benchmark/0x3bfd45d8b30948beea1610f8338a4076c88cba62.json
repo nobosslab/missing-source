@@ -1,0 +1,15 @@
+{
+ "address": "0x3bfd45d8b30948beea1610f8338a4076c88cba62",
+ "compiler": "0.8.39",
+ "contract": "Main.sol:PriceUpdateRelay",
+ "sources": {
+  "Main.sol": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.39;\n\n/// What the relayed contract offers. The interface's name is a guess.\ninterface IPriceFeed {\n    function updatePrice(uint256 newPrice) external;\n}\n\n/// Lets accounts on a list push a price into any price contract through this one, which therefore has to\n/// be the allowed updater there. There is no check of the price and none of the target.\n/// The contract's name, variable names, and the owner's constant name are guesses; the two function\n/// names come from a public database and fit their ids.\ncontract PriceUpdateRelay {\n    /// Fixed in the code: the only account that may change the list, for ever.\n    address private constant ADMIN = 0x873cC403E5f13C7a7DBd3772Da9D79C6bC3732cc;\n\n    mapping(address => bool) private _isUpdater;\n\n    /// Despite its name this does not change the admin: it puts `account` on the list or takes it off.\n    function changeOwner(address account, bool allowed) external {\n        require(msg.sender == ADMIN);\n        _isUpdater[account] = allowed;\n    }\n\n    /// DANGER: every account on the list can set any price, at once, on any feed that trusts this contract.\n    function pushPriceUpdate(IPriceFeed feed, uint256 newPrice) external {\n        require(_isUpdater[msg.sender]);\n        feed.updatePrice(newPrice);\n    }\n}\n"
+ },
+ "settings": {
+  "optimizer": {
+   "enabled": false,
+   "runs": 200
+  },
+  "evmVersion": "osaka"
+ }
+}
