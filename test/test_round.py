@@ -1,0 +1,134 @@
+"""The validator's round against a pretended chain: real answers, real files, no network."""
+import asyncio
+import json
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace as Thing
+
+import pytest
+
+from missing import orders, wire
+from missing.board import Block, Board, Task
+from missing.ledger import FLOOR
+from missing.validator import SEED_DELAY, Validator
+
+HERE = Path(__file__).parent
+WORTH = {"truebit": 30.0, "klik-router": 15.0, "fake-usdc": 5.0}
+
+
+def answer(name):
+    return json.loads((HERE.parent / "examples" / f"{name}.json").read_text())
+
+
+class Chain:
+    """Just what the validator asks for."""
+
+    def __init__(self):
+        self.now, self.notes = 1000, {}
+        self.identity, self.subnets = self, self
+
+    async def finalized_block(self):
+        return self.now
+
+    async def metagraph(self, netuid):
+        people = ["owner", "anna", "boris"]
+        return Thing(neurons=[Thing(hotkey=h, uid=i) for i, h in enumerate(people)], owner_hotkey="owner")
+
+    async def channel_commitment(self, netuid, hotkey_ss58, block, mechid, channel):
+        return self.notes.get(hotkey_ss58)
+
+    async def block_info(self, number):
+        return Thing(hash=f"hash of {number}")
+
+    def promise(self, miner, folder, url, answers):
+        listing = wire.make_list(miner, answers)
+        self.notes[miner] = Thing(data=wire.Note(wire.digest(listing), url).text(), block=self.now)
+        return [listing, *map(wire.pack, answers)]
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+    files, books = tmp_path / "files", tmp_path / "books"
+    files.mkdir(), (books / "code").mkdir(parents=True)
+    tasks = []
+    for name, worth in WORTH.items():
+        address = answer(name)["address"].lower()
+        (books / "code" / f"{address}.hex").write_text((HERE / "data" / f"{name}.hex").read_text())
+        tasks.append(Task(address, address, 3, 100, 100, "0.8.24", worth))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(files)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    wishes = []
+
+    async def read(chain, netuid, first, last):
+        for wish in wishes:
+            if first <= wish["block"] <= last:
+                yield wish
+
+    monkeypatch.setattr(orders, "read", read)
+    monkeypatch.setattr("missing.validator.rpc", lambda *_, **__: None)  # no state: only exact answers count here
+    chain, board = Chain(), Board("test", Block(1, 1, "0x"), tasks)
+
+    def publish(parts):
+        for raw in parts:
+            (files / f"{wire.digest(raw)}.json").write_bytes(raw)
+
+    def look(blocks=SEED_DELAY + 1):
+        chain.now += blocks
+        validator = Validator(2, "", None, books, local=True, board=board, say=lambda _: None)  # as after a restart
+        return asyncio.run(validator.round(chain)), validator.books
+
+    yield Thing(chain=chain, publish=publish, look=look, url=f"http://127.0.0.1:{server.server_port}", files=files, wishes=wishes)
+    server.shutdown()
+
+
+def test_first_to_promise_is_paid_and_the_copy_is_not(world):
+    parts = world.chain.promise("anna", world.files, world.url, [answer("truebit")])
+    world.chain.now += 5
+    world.publish(parts + world.chain.promise("boris", world.files, world.url, [answer("truebit"), answer("klik-router")]))
+    weights, books = world.look()
+    assert weights == {0: 1 - 45 / FLOOR, 1: 30 / FLOOR, 2: 15 / FLOOR}
+    assert [(v["hotkey"], v["points"]) for v in books.verdicts] == [("anna", 30.0), ("boris", 15.0)]
+
+
+def test_a_promise_without_files_holds_no_place(world):
+    late = world.chain.promise("anna", world.files, world.url, [answer("truebit")])  # promised, not published
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("truebit")]))
+    assert world.look()[0][2] == 30 / FLOOR
+    world.publish(late)
+    weights, _ = world.look()
+    assert 1 not in weights and weights[2] == 30 / FLOOR
+
+
+def test_nothing_is_judged_before_its_questions_exist(world):
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    assert world.look(SEED_DELAY - 1)[0] == {0: 1.0}
+    assert world.look(1)[0][1] == 30 / FLOOR
+
+
+def test_books_survive_a_restart_and_pay_once(world):
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    first = world.look()[0]
+    assert world.look()[0] == first
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit"), answer("fake-usdc")]))
+    assert abs(world.look()[0][1] - 35 / FLOOR) < 1e-9
+
+
+def test_an_order_raises_the_worth_once(world):
+    world.wishes.append({"contract": answer("truebit")["address"].lower(), "alpha": 1000.0, "block": 1010})
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    paid = 30 + orders.points(1000.0)
+    assert abs(world.look()[0][1] - paid / FLOOR) < 1e-9
+    assert abs(world.look()[0][1] - paid / FLOOR) < 1e-9
+
+
+def test_ordering_from_yourself_loses_money():
+    burned = 1000.0
+    pay = orders.points(burned) / FLOOR * orders.MINERS_WEEK  # the most it can bring, when nobody else earns
+    assert pay == pytest.approx(burned * orders.RETURN)

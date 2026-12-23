@@ -1,0 +1,16 @@
+{
+ "address": "0xe2d892189b69128670311399101785265a6f63e8",
+ "compiler": "0.8.24",
+ "contract": "Main.sol:SweepHelper",
+ "sources": {
+  "Main.sol": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.24;\n\ninterface IERC20 {\n    function balanceOf(address account) external view returns (uint256);\n    function decimals() external view returns (uint8);\n}\n\ninterface IUserDepositFactory {\n    /// @notice Address of the deposit contract that belongs to a user id.\n    function computeDepositAddress(bytes32 userId) external view returns (address);\n}\n\ninterface IBank {\n    function userDepositFactory() external view returns (address);\n    function WNATIVE_ADDRESS() external view returns (address);\n    /// @notice Sweeps `token` out of a user's deposit address; the bank decides where it goes.\n    function sweep(bytes32 userId, address token) external;\n}\n\n/// @title Has the bank sweep a user's deposit address, but only when it is worth the gas.\n/// @dev Anyone may call it: there is no owner and no access control here. The price and the\n/// threshold come from the caller and are not verified, so the check protects only the caller\n/// from a pointless transaction. Where the money goes is decided by BANK alone, which is an\n/// upgradeable proxy. This contract never holds funds.\ncontract SweepHelper {\n    /// @dev Placeholder address that stands for the chain's native coin.\n    address private constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;\n\n    IBank public immutable BANK;\n\n    constructor(address bank) {\n        BANK = IBank(bank);\n    }\n\n    /// @param userId Id from which the deposit address is derived.\n    /// @param token Token to sweep, or NATIVE for the native coin plus its wrapped form.\n    /// @param price Value of one whole token, in the unit of `minValue`.\n    /// A price of 0 skips the check altogether.\n    /// @param minValue Least total value worth sweeping, in the same unit as `price`.\n    function sweep(bytes32 userId, address token, uint256 price, uint256 minValue) external {\n        address depositAddress = IUserDepositFactory(BANK.userDepositFactory()).computeDepositAddress(userId);\n        if (price > 0) {\n            uint256 amount;\n            uint8 tokenDecimals;\n            if (token == NATIVE) {\n                address wnative = BANK.WNATIVE_ADDRESS();\n                amount = depositAddress.balance + IERC20(wnative).balanceOf(depositAddress);\n                tokenDecimals = _decimals(wnative);\n            } else {\n                amount = IERC20(token).balanceOf(depositAddress);\n                tokenDecimals = _decimals(token);\n            }\n            require(amount * price / 10 ** tokenDecimals >= minValue, \"below sweep threshold\");\n        }\n        BANK.sweep(userId, token);\n    }\n\n    /// @dev Falls back to 18 when the token's `decimals()` call reverts.\n    function _decimals(address token) private view returns (uint8) {\n        try IERC20(token).decimals() returns (uint8 d) {\n            return d;\n        } catch {\n            return 18;\n        }\n    }\n}\n"
+ },
+ "settings": {
+  "optimizer": {
+   "enabled": true,
+   "runs": 200
+  },
+  "evmVersion": "paris",
+  "viaIR": true
+ }
+}

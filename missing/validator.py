@@ -1,0 +1,226 @@
+"""The validator: read the notes, fetch the answers, judge them in order, set the weights.
+
+Everything it needs to know after a restart is in one file, written after each step."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import datetime
+import json
+import os
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import bittensor as bt
+from eth_utils import to_checksum_address
+
+from . import orders, wire
+from .behaviour import Call
+from .board import Board, build_board
+from .chain import ARCHIVES, code_at, rpc
+from .ledger import Entry, Ledger, Payment
+from .score import BEHAVIOUR, judge
+
+SEED_DELAY = 25  # the questions come from a block this much younger than the commitment
+NEW_PER_MINER = 10  # answers judged per miner and round; the rest wait
+STRIKES = 5  # useless answers in a row, after which a miner waits a day
+DAY = 7200
+OPEN_DAYS = 14
+
+
+class Books:
+    """What this validator remembers."""
+
+    def __init__(self, folder: Path):
+        self.file = folder / "books.json"
+        self.ledger = Ledger()
+        self.entries: dict[str, Entry] = {}
+        self.notes: dict[str, list[str]] = {}  # hotkey -> [digest of its list, where its files are]
+        self.strikes: dict[str, list[int]] = {}  # hotkey -> [useless answers in a row, block it waits for]
+        self.verdicts: list[dict] = []
+        self.orders: list[dict] = []
+        self.read_to = 0  # last block searched for orders
+        if self.file.exists():
+            kept = json.loads(self.file.read_text())
+            self.ledger = Ledger(kept["worth"], kept["best"], [Payment(**p) for p in kept["payments"]], set(kept["settled"]))
+            self.entries = {e["digest"] + e["hotkey"]: Entry(**e) for e in kept["entries"]}
+            for name in ("notes", "strikes", "verdicts", "orders", "read_to"):
+                setattr(self, name, kept[name])
+
+    def save(self) -> None:
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        part = self.file.with_suffix(".part")
+        part.write_text(json.dumps({
+            "worth": self.ledger.worth, "best": self.ledger.best, "payments": [asdict(p) for p in self.ledger.payments],
+            "settled": sorted(self.ledger.settled), "entries": [asdict(e) for e in self.entries.values()],
+            "notes": self.notes, "strikes": self.strikes, "verdicts": self.verdicts[-5000:],
+            "orders": self.orders, "read_to": self.read_to,
+        }))
+        os.replace(part, self.file)
+
+
+class Validator:
+    def __init__(self, netuid: int, network: str, wallet, folder: Path, *, local: bool = False, board: Board | None = None,
+                 offline_state: bool = False, say=print):
+        self.netuid, self.network, self.wallet, self.folder, self.local = netuid, network, wallet, Path(folder), local
+        self.books, self.fixed_board, self.offline_state, self.say = Books(self.folder), board, offline_state, say
+        self.tasks: dict[str, tuple] = {}
+
+    def boards(self) -> list[Board]:
+        """Today's board is made once; those of the last two weeks stay open."""
+        if self.fixed_board:
+            return [self.fixed_board]
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        folder = self.folder / "boards"
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (folder / f"{today}.json").exists():
+            build_board(today).save(folder / f"{today}.json")
+        files = [folder / f"{today - datetime.timedelta(days=n)}.json" for n in range(OPEN_DAYS)]
+        return [Board.load(file) for file in reversed(files) if file.exists()]
+
+    def open_tasks(self) -> None:
+        for board in self.boards():
+            for task in board.tasks:
+                contract = task.address.lower()
+                # The first board that shows a contract fixes its price and its state for good.
+                if contract not in self.tasks:
+                    self.tasks[contract] = (task, board.block)
+                    self.books.ledger.open_contract(contract, task.worth)
+        for order in self.books.orders:
+            if order["contract"] in self.tasks and not order.get("counted"):
+                self.books.ledger.worth[order["contract"]] += orders.points(order["alpha"])
+                order["counted"] = True
+
+    def read_notes(self, found: dict[str, tuple[str, int]]) -> None:
+        """`found` is hotkey -> (text, block of the commitment)."""
+        for hotkey, (text, block) in sorted(found.items()):
+            note = wire.Note.parse(text)
+            if not note or self.books.notes.get(hotkey) == [note.digest, note.base]:
+                continue
+            try:
+                rows = wire.read_list(wire.fetch(note.base, note.digest, local=self.local), hotkey)
+            except (wire.Unreachable, ValueError) as problem:
+                self.say(f"{hotkey[:8]} list {note.digest[:8]}: {problem}")
+                continue  # not published yet; it is asked for again next time
+            for place, (address, name) in enumerate(rows):
+                self.books.entries.setdefault(name + hotkey, Entry(block, hotkey, place, address, name))
+            self.books.notes[hotkey] = [note.digest, note.base]
+
+    def due(self, now: int) -> list[Entry]:
+        waiting = [e for e in self.books.entries.values() if e.contract in self.tasks and e.block + SEED_DELAY <= now
+                   and e.digest not in self.books.ledger.settled and self.books.ledger.best.get(e.contract, 0) < 1]
+        taken: dict[str, int] = {}
+        chosen = []
+        for entry in sorted(waiting):
+            taken[entry.hotkey] = taken.get(entry.hotkey, 0) + 1
+            count, until = self.books.strikes.get(entry.hotkey, (0, 0))
+            if taken[entry.hotkey] <= NEW_PER_MINER and (count < STRIKES or now >= until):
+                chosen.append(entry)
+        return chosen
+
+    def code(self, address: str, block: int) -> bytes:
+        """The chain's own copy is asked for once per contract."""
+        file = self.folder / "code" / f"{address.lower()}.hex"
+        if not file.exists():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(code_at(address, block, archive=True).hex())
+        return bytes.fromhex(file.read_text())
+
+    def judge_entry(self, entry: Entry, seed: str) -> None:
+        task, block = self.tasks[entry.contract]
+        base, started = self.books.notes[entry.hotkey][1], time.time()
+        try:
+            answer = json.loads(wire.fetch(base, entry.digest, local=self.local))
+        except (wire.Unreachable, ValueError) as problem:
+            self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {problem}")
+            return
+        if not isinstance(answer, dict) or str(answer.get("address")).lower() != entry.contract:
+            self.books.ledger.settled.add(entry.digest)
+            return
+        best = self.books.ledger.best.get(entry.contract, 0.0)
+        header = None  # without it only an exact answer counts, and nothing else could still beat the best one
+        if best < BEHAVIOUR:
+            header = rpc("eth_getBlockByNumber", hex(block.number), False, url=ARCHIVES[0])
+        calls = [Call(to_checksum_address(c["caller"]), bytes.fromhex(c["input"][2:]), int(c["value"])) for c in task.calls]
+        verdict = judge(answer, self.code(task.address, block.number), at=task.at, block=header, seed=seed, calls=calls,
+                        state=self.folder / "state" / f"{entry.contract}.json", offline=self.offline_state)
+        points = self.books.ledger.settle(entry, verdict.score)
+        count, _ = self.books.strikes.get(entry.hotkey, (0, 0))
+        self.books.strikes[entry.hotkey] = [0, 0] if verdict.score else [count + 1, entry.block + DAY]
+        self.books.verdicts.append({
+            "contract": entry.contract, "hotkey": entry.hotkey, "block": entry.block, "digest": entry.digest, "seed": seed,
+            "points": round(points, 4), "seconds": round(time.time() - started, 1), **verdict.as_dict()})
+        self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {verdict.score:.3f} ({verdict.why.splitlines()[0][:90]}) "
+                 f"-> {points:.2f} points")
+        self.books.save()
+
+    async def round(self, chain) -> dict[int, float]:
+        """One pass. Reads only finalised blocks, so two validators see the same history."""
+        now = await chain.finalized_block()
+        members = {n.hotkey: n for n in (await chain.subnets.metagraph(self.netuid)).neurons}
+        notes = await asyncio.gather(*(
+            chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
+            for hotkey in members))
+        start = max(self.books.read_to + 1, now - DAY + 1)
+        async for order in orders.read(chain, self.netuid, start, now):
+            self.books.orders.append(order)
+            self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
+        self.books.read_to = now
+        await asyncio.to_thread(self.open_tasks)
+        await asyncio.to_thread(self.read_notes, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
+        for entry in self.due(now):
+            if self.books.ledger.best.get(entry.contract, 0) >= 1:
+                continue  # solved a moment ago by an earlier answer
+            seed = (await chain.block_info(entry.block + SEED_DELAY)).hash
+            await asyncio.to_thread(self.judge_entry, entry, seed)
+        shares, unearned = self.books.ledger.weights(now, set(members))
+        owner = (await chain.subnets.metagraph(self.netuid)).owner_hotkey
+        weights = {members[h].uid: share for h, share in shares.items() if h != owner}
+        # What nobody earned goes to the owner's uid, where the chain burns it.
+        weights[members[owner].uid] = max(0.0, 1.0 - sum(weights.values()))
+        self.books.save()
+        return weights
+
+    async def run(self, every: float = 120.0, rounds: int | None = None, dry: bool = False) -> None:
+        async with bt.Subtensor(self.network) as chain:
+            sent, block_sent = None, 0
+            while rounds is None or rounds > 0:
+                weights = await self.round(chain)
+                now = await chain.block()
+                if dry:
+                    self.say(f"block {now}: weights would be {weights}")
+                elif weights != sent or now - block_sent > 1000:
+                    result = await chain.execute(bt.SetWeights(netuid=self.netuid, weights=weights), self.wallet)
+                    self.say(f"block {now}: weights " + ", ".join(f"{u}: {w:.3f}" for u, w in sorted(weights.items()))
+                             + (" sent" if result.success else f" refused: {result.message}"))
+                    if result.success:
+                        sent, block_sent = weights, now
+                rounds = None if rounds is None else rounds - 1
+                if rounds != 0:
+                    await asyncio.sleep(every)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="missing.validator", description=__doc__)
+    parser.add_argument("--netuid", type=int, required=True)
+    parser.add_argument("--network", default="test")
+    parser.add_argument("--wallet", default="default")
+    parser.add_argument("--hotkey", default="default")
+    parser.add_argument("--wallet-path", default="~/.bittensor/wallets")
+    parser.add_argument("--data", type=Path, default=Path("data/validator"))
+    parser.add_argument("--board", type=Path, help="use this board instead of today's (for tests)")
+    parser.add_argument("--every", type=float, default=120.0, help="seconds between rounds")
+    parser.add_argument("--rounds", type=int, help="stop after so many rounds")
+    parser.add_argument("--dry", action="store_true", help="judge and count, but set no weights")
+    parser.add_argument("--local", action="store_true", help="allow answers from this machine (private chain only)")
+    args = parser.parse_args()
+    wallet = bt.Wallet(name=args.wallet, hotkey=args.hotkey, path=os.path.expanduser(args.wallet_path))
+    validator = Validator(args.netuid, args.network, wallet, args.data, local=args.local,
+                          board=Board.load(args.board) if args.board else None,
+                          say=lambda text: print(time.strftime("%H:%M:%S", time.gmtime()), text, flush=True))
+    asyncio.run(validator.run(args.every, args.rounds, args.dry))
+
+
+if __name__ == "__main__":
+    main()

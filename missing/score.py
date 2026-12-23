@@ -1,0 +1,61 @@
+"""One answer in, one number out. Every validator that runs this gets the same number."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .behaviour import Bench, Call, Effort, Prober, find_cast, trial
+from .build import Built, Rejected, build
+from .compare import compare, with_immutables
+from .state import Node
+
+BEHAVIOUR = 0.5  # the most an answer can earn that behaves the same but is not the same program
+FREE_ASSEMBLY = 0.1  # a copy of the bytecode dressed up as inline assembly helps no reader
+
+
+@dataclass
+class Verdict:
+    score: float
+    exact: bool = False
+    share: float = 0.0  # of the original's live code, run and agreed
+    assembly: float = 0.0
+    why: str = ""
+    failed: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def plainness(assembly: float) -> float:
+    return 1.0 if assembly <= FREE_ASSEMBLY else max(0.0, 1 - (assembly - FREE_ASSEMBLY) / (1 - FREE_ASSEMBLY))
+
+
+def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | None = None, seed: str = "",
+          calls: list[Call] = (), state: Path | None = None, offline: bool = False, effort: Effort = Effort()) -> Verdict:
+    """`code` is what the chain holds at answer["address"]. Without `block` only an exact answer can score."""
+    try:
+        built = build(answer)
+    except Rejected as problem:
+        return Verdict(0.0, why=str(problem))
+    match = compare(built, code)
+    if match.exact:  # assembly is fine here: the original had it too
+        return Verdict(1.0, True, 1.0, round(built.assembly, 4), "the same program")
+    plain = plainness(built.assembly)
+    if block is None or state is None:
+        return Verdict(0.0, assembly=round(built.assembly, 4), why="not the same program")
+    return _by_behaviour(built, answer, code, plain, at or answer["address"], block, seed, calls, state, offline, effort)
+
+
+def _by_behaviour(built: Built, answer, code, plain, at, block, seed, calls, state, offline, effort) -> Verdict:
+    values = answer.get("immutables", {})
+    if set(built.holes) - set(values):
+        return Verdict(0.0, why=f"immutables without a value: {', '.join(sorted(set(built.holes) - set(values)))}")
+    with Node(state, offline) as url:
+        cast, stored = find_cast(url, block, at, code)
+        original = Bench(url, block, at, code, cast)
+        copy = Bench(url, block, at, with_immutables(built, values), cast)
+        prober = Prober(original, code, cast, stored, seed + at.lower(), calls, effort)
+        result = trial(original, copy, code, built.selectors, prober)
+    score = 0.0 if result.foul else round(BEHAVIOUR * plain * result.share, 6)
+    why = result.foul or f"{len(result.passed)} functions agreed, {len(result.failed)} did not, in {result.calls} calls"
+    return Verdict(score, False, round(result.share, 4), round(built.assembly, 4), why, result.failed)

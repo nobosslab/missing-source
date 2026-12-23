@@ -1,0 +1,136 @@
+"""Compile an answer. The source is a stranger's, so the compiler runs boxed in."""
+from __future__ import annotations
+
+import json
+import re
+import resource
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+
+import solcx
+
+MAX_SOURCE = 400_000
+MAX_SECONDS = 90
+SETTINGS = {"optimizer", "evmVersion", "viaIR", "libraries"}
+
+
+class Rejected(Exception):
+    """The answer breaks a rule. The message says which."""
+
+
+@dataclass
+class Built:
+    code: bytes
+    holes: dict[str, list[tuple[int, int]]]  # immutable name -> [(start, length)]
+    abi: list
+    selectors: dict[str, str]  # "0x…" -> signature
+    ast: dict
+    assembly: float  # share of the compiled instructions that come from inline assembly
+    warnings: list[str] = field(default_factory=list)
+
+
+def compiler(version: str) -> str:
+    if not re.fullmatch(r"0\.\d{1,2}\.\d{1,2}", version):
+        raise Rejected("compiler must look like 0.8.24")
+    try:
+        if version not in {str(v) for v in solcx.get_installed_solc_versions()}:
+            solcx.install_solc(version)
+        return str(solcx.install.get_executable(version))
+    except Exception as problem:
+        raise Rejected(f"solc {version} is not available: {problem}") from problem
+
+
+def _box():
+    resource.setrlimit(resource.RLIMIT_CPU, (MAX_SECONDS, MAX_SECONDS))
+    if sys.platform == "linux":
+        resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+
+
+def check_shape(answer: dict) -> None:
+    sources, target, settings = answer.get("sources"), answer.get("contract"), answer.get("settings", {})
+    if not isinstance(sources, dict) or not sources or not all(isinstance(v, str) for v in sources.values()):
+        raise Rejected("sources must map file names to text")
+    if sum(len(name) + len(text) for name, text in sources.items()) > MAX_SOURCE:
+        raise Rejected(f"sources are longer than {MAX_SOURCE} characters")
+    if not isinstance(target, str) or target.rpartition(":")[0] not in sources:
+        raise Rejected("contract must be FILE:NAME with a file from sources")
+    if not isinstance(settings, dict) or set(settings) - SETTINGS:
+        raise Rejected(f"settings may only hold {', '.join(sorted(SETTINGS))}")
+
+
+def build(answer: dict) -> Built:
+    check_shape(answer)
+    path = compiler(str(answer.get("compiler")))
+    file, _, name = answer["contract"].rpartition(":")
+    request = {
+        "language": "Solidity",
+        "sources": {n: {"content": t} for n, t in answer["sources"].items()},
+        "settings": {
+            **answer.get("settings", {}),
+            "outputSelection": {"*": {"": ["ast"], "*": ["abi", "evm.deployedBytecode", "evm.methodIdentifiers"]}},
+        },
+    }
+    with tempfile.TemporaryDirectory() as empty:  # solc may read imports below its own folder, so that folder is empty
+        try:
+            run = subprocess.run(
+                [path, "--standard-json"], input=json.dumps(request), capture_output=True, text=True,
+                timeout=MAX_SECONDS, preexec_fn=_box, env={}, cwd=empty,
+            )
+        except subprocess.TimeoutExpired:
+            raise Rejected(f"the compiler needed more than {MAX_SECONDS} seconds") from None
+    try:
+        out = json.loads(run.stdout)
+    except ValueError:
+        raise Rejected("the compiler crashed") from None
+    wrong = [e.get("formattedMessage", e.get("message", "")) for e in out.get("errors", []) if e["severity"] == "error"]
+    if wrong:
+        raise Rejected("does not compile:\n" + "\n".join(wrong)[:4000])
+    made = out.get("contracts", {}).get(file, {}).get(name)
+    if not made:
+        raise Rejected(f"there is no contract {name} in {file}")
+    raw = made["evm"]["deployedBytecode"]
+    if not raw["object"]:
+        raise Rejected(f"{name} is abstract or an interface")
+    if raw.get("linkReferences"):
+        raise Rejected("a library address is missing in settings.libraries")
+    asts = {f: s["ast"] for f, s in out["sources"].items()}
+    names = {n["id"]: n["name"] for tree in asts.values() for n in walk(tree) if n.get("nodeType") == "VariableDeclaration"}
+    holes = {
+        names.get(int(key), key): [(r["start"], r["length"]) for r in places]
+        for key, places in raw.get("immutableReferences", {}).items()
+    }
+    return Built(
+        code=bytes.fromhex(raw["object"]), holes=holes, abi=made["abi"], ast=asts,
+        selectors={"0x" + s: signature for signature, s in made["evm"]["methodIdentifiers"].items()},
+        assembly=_assembly_share(raw.get("sourceMap", ""), {s["id"]: s["ast"] for s in out["sources"].values()}),
+    )
+
+
+def _assembly_share(source_map: str, trees: dict[int, dict]) -> float:
+    """Counted in compiled instructions, so unused text cannot dilute it."""
+    blocks = {
+        file: [tuple(int(x) for x in n["src"].split(":")[:2]) for n in walk(tree) if n["nodeType"] == "InlineAssembly"]
+        for file, tree in trees.items()
+    }
+    here, total, inside = ["0", "0", "-1"], 0, 0
+    for step in source_map.split(";"):
+        for i, part in enumerate(step.split(":")[:3]):
+            if part:
+                here[i] = part
+        start, length, file = (int(x) for x in here)
+        total += 1
+        inside += any(a <= start and start + length <= a + size for a, size in blocks.get(file, ()))
+    return inside / total if total else 0.0
+
+
+def walk(node):
+    if isinstance(node, dict):
+        if "nodeType" in node:
+            yield node
+        for value in node.values():
+            yield from walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from walk(value)
