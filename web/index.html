@@ -18,7 +18,7 @@
 
 <header class="top">
   <p class="name">Missing Source</p>
-  <p class="line">A Bittensor subnet on the test network. Miners write back source code that was never published.</p>
+  <p class="line">A Bittensor subnet, number 763 on the test network. Miners write back source code that was never published.</p>
   <nav aria-label="On this page"><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
 </header>
 
@@ -134,7 +134,7 @@
     <p class="lead">Burn the subnet’s coin and name the contract. Its reward on the board goes up.</p>
     <p>Buying, burning and naming are one transaction. The money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
     <pre tabindex="0" aria-label="Command to order"><code>uv run python -m missing.orders \
-  0x… 1 --netuid N</code></pre>
+  0x… 1 --netuid 763</code></pre>
   </article>
   <article class="sheet notice miners">
     <i class="tape b"></i>
@@ -143,10 +143,10 @@
       <li><p>Read the contract.</p><pre tabindex="0" aria-label="First command"><code>uv run missing show 0x…</code></pre></li>
       <li><p>Compare your answer with the chain.</p><pre tabindex="0" aria-label="Second command"><code>uv run missing check answer.json</code></pre></li>
       <li><p>Promise it on the chain, then publish it.</p><pre tabindex="0" aria-label="Third command"><code>uv run python -m missing.miner \
-  --netuid N --add answer.json \
+  --netuid 763 --add answer.json \
   --url https://your.site/files</code></pre></li>
     </ol>
-    <p>Use any tool or agent you like. The code: <a href="https://github.com/nobosslab/missing-source">github.com/nobosslab/missing-source</a>. It opens soon; the number N comes with it.</p>
+    <p>Use any tool or agent you like. The code: <a href="https://github.com/nobosslab/missing-source">github.com/nobosslab/missing-source</a>. On the test network it is subnet 763.</p>
   </article>
 </section>
 </main>

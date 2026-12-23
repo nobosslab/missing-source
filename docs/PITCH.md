@@ -7,6 +7,8 @@ were taken from unverified contracts in half a year (Chainalysis, June 2026). Tr
 **Product.** Give us an address, get back Solidity that compiles to exactly the same program. Not a decompiler's guess with
 `var_12` in it: a source with names and comments, and a proof everybody can repeat in their own browser.
 
+**Live.** Subnet 763 on Bittensor's test network since December 23, 2026: registered, named, started.
+
 **Why Bittensor.** The work is hard and open-ended, the check takes a second and has one right answer. So miners can
 use any model, tool or trick, validators cannot disagree, and there is nothing to argue about. That is rare: most
 subnets need a judge. Here the judge is a compiler.

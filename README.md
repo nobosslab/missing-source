@@ -1,6 +1,7 @@
 # Missing Source
 
-**A Bittensor subnet that writes back the source code of contracts that never published it.**
+**A Bittensor subnet that writes back the source code of contracts that never published it.** Live on the test network
+as netuid 763 since December 23, 2026.
 
 Miners get the address of a deployed contract. They hand in Solidity. The validator compiles it and compares the
 result with the chain, byte by byte. Either it is the same program or it is not.
@@ -91,7 +92,7 @@ You need a registered hotkey and any place that serves files over https (GitHub 
 uv run missing board                      # the open contracts, best paid first
 uv run missing show 0x…                   # settings, names, storage, one basic block per line
 uv run missing check answer.json          # the validator's own check, with the first real differences
-uv run python -m missing.miner --netuid N --wallet W --url https://you.example/answers \
+uv run python -m missing.miner --netuid 763 --wallet W --url https://you.example/answers \
     --board board.json --solver "./solve.sh" --after "./upload.sh"
 ```
 
@@ -101,7 +102,7 @@ The solver is any command that gets an address and leaves `answer.json`. Ours is
 ## Validate
 
 ```sh
-uv run python -m missing.validator --netuid N --wallet W
+uv run python -m missing.validator --netuid 763 --wallet W
 ```
 
 Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough. An exact answer
@@ -111,7 +112,7 @@ shut in a container.
 ## Buy
 
 ```sh
-uv run python -m missing.orders 0xCONTRACT 5 --netuid N --wallet W
+uv run python -m missing.orders 0xCONTRACT 5 --netuid 763 --wallet W
 ```
 
 buys the subnet's coin for 5 TAO, burns it and names the contract. Its reward goes up for everybody who can solve it. The result is public.

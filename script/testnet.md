@@ -3,6 +3,11 @@
 What the chain asked for on December 23, 2026 (block 8,721,356): 1.0 test TAO for a subnet, no stake to set weights, 763 of 1,024
 places taken. With fees and one miner 1.5 test TAO is enough.
 
+Done on December 23, 2026: netuid 763, registered at block 8,721,850 and started at once. Test TAO came from
+https://taoswap.org/testnet-faucet (1 per claim for any address, no wallet; after two claims it asks for a check that only a
+person can pass). A fresh subnet asks a new miner to burn about as much as the subnet cost (0.97 TAO); the price halves every
+360 blocks down to 0.0005, so a miner with 0.3 waits about two hours.
+
 1. `uv run python script/open_subnet.py WALLETS` makes the keys and shows the addresses. Send the test TAO to `owner`, 0.2 of it to `miner1`.
 2. `uv run python script/open_subnet.py WALLETS --open` registers, writes the identity, starts it as soon as the chain allows. Repeat until
    `StartCall: ok`; the line `start:` says when.
