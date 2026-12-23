@@ -212,3 +212,34 @@ def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):
     assert made == [today - datetime.timedelta(days=n) for n in (0, 1, 2)]
     validator.boards()
     assert len(made) == 3  # each board is made once
+
+
+def test_weights_held_back_by_the_rate_limit_wait_for_the_next_round(tmp_path, monkeypatch):
+    from missing import validator as module
+
+    tries, said = [], []
+
+    class Chain:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def block(self):
+            return 100 + len(tries)
+
+        async def execute(self, intent, wallet):
+            tries.append(intent)
+            if len(tries) == 1:
+                raise RuntimeError("Weights on netuid 2 were last set 46 blocks ago; the rate limit is 100 blocks.")
+            return Thing(success=True, message="")
+
+    async def round(self, chain):
+        return {0: 1.0}
+
+    monkeypatch.setattr(module.bt, "Subtensor", lambda network: Chain())
+    monkeypatch.setattr(Validator, "round", round)
+    validator = Validator(2, "test", None, tmp_path, local=True, say=said.append)
+    asyncio.run(validator.session(0, 2, False))
+    assert len(tries) == 2 and "wait" in said[0] and said[1].endswith("sent")

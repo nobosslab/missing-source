@@ -238,11 +238,17 @@ class Validator:
                 if dry:
                     self.say(f"block {now}: weights would be {weights}")
                 elif weights != sent or now - block_sent > 1000:
-                    result = await chain.execute(bt.SetWeights(netuid=self.netuid, weights=weights), self.wallet)
-                    self.say(f"block {now}: weights " + ", ".join(f"{u}: {w:.3f}" for u, w in sorted(weights.items()))
-                             + (" sent" if result.success else f" refused: {result.message}"))
-                    if result.success:
-                        sent, block_sent = weights, now
+                    try:
+                        result = await chain.execute(bt.SetWeights(netuid=self.netuid, weights=weights), self.wallet)
+                    except Exception as problem:  # after a restart the chain may still hold the last weights back
+                        if "rate limit" not in str(problem):
+                            raise
+                        self.say(f"block {now}: weights wait, {str(problem)[:160]}")
+                    else:
+                        self.say(f"block {now}: weights " + ", ".join(f"{u}: {w:.3f}" for u, w in sorted(weights.items()))
+                                 + (" sent" if result.success else f" refused: {result.message}"))
+                        if result.success:
+                            sent, block_sent = weights, now
                 rounds = None if rounds is None else rounds - 1
                 if rounds != 0:
                     await asyncio.sleep(every)
