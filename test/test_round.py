@@ -1,5 +1,6 @@
 """The validator's round against a pretended chain: real answers, real files, no network."""
 import asyncio
+import datetime
 import json
 import shutil
 import threading
@@ -189,3 +190,25 @@ def test_a_check_that_fails_holds_its_place_and_ends(world, monkeypatch):
     assert world.look(max(validator.WAITS), if_it_recovers)[0][1] == 45 / FLOOR
     down[0] = True
     assert world.look(max(validator.WAITS))[0][2] == 15 / FLOOR  # it never could be checked: the next one is paid
+
+
+def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):
+    from missing import validator as module
+
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    made = []
+
+    def build(day):
+        made.append(day)
+        return Board(str(day), Block(1, 1, "0x"), [])
+
+    monkeypatch.setattr(module, "FIRST_DAY", today - datetime.timedelta(days=2))
+    monkeypatch.setattr(module, "build_board", build)
+    old = tmp_path / "boards" / f"{today - datetime.timedelta(days=3)}.json"  # before the first day: never open
+    old.parent.mkdir(parents=True)
+    Board("old", Block(1, 1, "0x"), []).save(old)
+    validator = Validator(2, "", None, tmp_path, local=True, say=lambda _: None)
+    assert [b.day for b in validator.boards()] == [str(today - datetime.timedelta(days=n)) for n in (2, 1, 0)]
+    assert made == [today - datetime.timedelta(days=n) for n in (0, 1, 2)]
+    validator.boards()
+    assert len(made) == 3  # each board is made once

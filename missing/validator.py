@@ -28,6 +28,7 @@ WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itse
 STRIKES = 5  # useless answers in a row, after which a miner waits a day
 DAY = 7200
 OPEN_DAYS = 14
+FIRST_DAY = datetime.date(2026, 12, 23)  # the subnet opened (763 on the test network); no board is older
 MAX_STEPS = 500  # lists read back per miner
 
 
@@ -71,16 +72,20 @@ class Validator:
         self.tasks: dict[str, tuple] = {}
 
     def boards(self) -> list[Board]:
-        """Today's board is made once; those of the last two weeks stay open."""
+        """Each day's board is made once; those of the last two weeks stay open. A validator that starts late makes the
+        ones it missed, back to the subnet's first day, so that every validator has the same open contracts."""
         if self.fixed_board:
             return [self.fixed_board]
         today = datetime.datetime.now(datetime.timezone.utc).date()
         folder = self.folder / "boards"
         folder.mkdir(parents=True, exist_ok=True)
-        if not (folder / f"{today}.json").exists():
-            build_board(today).save(folder / f"{today}.json")
-        files = [folder / f"{today - datetime.timedelta(days=n)}.json" for n in range(OPEN_DAYS)]
-        return [Board.load(file) for file in reversed(files) if file.exists()]
+        days = [today - datetime.timedelta(days=n) for n in range(OPEN_DAYS)]
+        days = [day for day in days if day >= FIRST_DAY]
+        for day in days:  # today first: its board is the one that matters most
+            if not (folder / f"{day}.json").exists():
+                self.say(f"making the board of {day}")
+                build_board(day).save(folder / f"{day}.json")
+        return [Board.load(folder / f"{day}.json") for day in reversed(days)]
 
     def open_tasks(self) -> None:
         for board in self.boards():
