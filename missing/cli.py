@@ -13,7 +13,7 @@ from .build import Rejected, Trouble, build
 from .bytecode import listing, solc_version, split_metadata
 from .chain import code_at
 from .compare import compare
-from .names import Names, canonical, function_id, invent
+from .names import Names, canonical, function_id, invent, spell
 
 
 def _code(address: str, folder: Path) -> bytes:
@@ -147,6 +147,19 @@ def name(args) -> None:
     print(f"{signature}  {function_id(signature)}")
 
 
+def words(args) -> None:
+    try:
+        wanted = [(id.lower(), types) for id, _, types in (each.partition(":") for each in args.wanted)]
+        found = spell(wanted, [w for part in args.hints for w in part.split(",") if w], args.data, args.threads, args.deep)
+    except (ValueError, RuntimeError) as problem:
+        raise SystemExit(str(problem)) from None
+    for id, names in found.items():
+        print(id, "nothing" if not names else "")
+        for each in sorted(names, key=len):
+            print("   ", each)
+    print("An event's hash cannot fit by chance. A function's id can: about one chance hit in ten searches, so judge whether the name makes sense.")
+
+
 def board(args) -> None:
     from .board import Board, build_board  # slow to load, and only needed here
 
@@ -182,6 +195,12 @@ def main() -> None:
     three.add_argument("--stem", default="unknown", help="what the name begins with")
     three.add_argument("--threads", type=int, help="at most half of the cores are used")
     three.set_defaults(run=name)
+    five = todo.add_parser("words", help="search real names for ids nobody knows, out of common words and yours")
+    five.add_argument("wanted", nargs="+", metavar="ID:TYPES", help='like "0x13af4035:address"; an event with its whole hash')
+    five.add_argument("--hints", nargs="*", default=[], help="words of this project, from its strings, errors and known names")
+    five.add_argument("--deep", action="store_true", help="three common words too: some minutes instead of seconds")
+    five.add_argument("--threads", type=int, help="at most half of the cores are used")
+    five.set_defaults(run=words)
     four = todo.add_parser("board", help="the open contracts of a day, best paid first (takes some minutes)")
     four.add_argument("--day", type=date.fromisoformat, default=None, help="YYYY-MM-DD, today when left out")
     four.add_argument("--out", type=Path, default=Path("board.json"))

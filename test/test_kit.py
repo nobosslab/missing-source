@@ -186,3 +186,10 @@ def test_immutables_count_as_equal():
     built = kit.quick_solc(answer, answer["settings"], 30)
     report = kit.difference(kit.Program(code), kit.Program(built.code))
     assert report.alike == 1 and not report.places and len(report.equal) == 3
+
+
+def test_real_words_are_found_for_an_id(tmp_path):
+    from missing.names import function_id, spell
+
+    found = spell([(function_id("solverRefund(bytes32)"), "bytes32"), ("0x" + "ab" * 32, "address")], ["solver"], tmp_path, 2)
+    assert found["0x0fea20a7"] == ["solverRefund(bytes32)"] and found["0x" + "ab" * 32] == []

@@ -16,6 +16,10 @@ tells you for certain when you have it.
   with your source line. `--places N` shows more, `--quick` leaves the settings alone.
 - `missing name 0x75ea0582 --args "string,string" --stem setNameAndSymbol` finds a made-up name with
   that id. It takes a minute or two, sometimes five.
+- `missing words 0x0fea20a7:bytes32 0xe805…(whole event hash):address --hints solver,refund` searches real names first:
+  common words of contracts and your hints (words from the contract's error texts, events, known names). Seconds; `--deep`
+  takes minutes. Give all unknown ids of a contract at once. An event's hash that fits is certain; a function's id
+  can fit by chance, so take a name only if it makes sense.
 
 ## The answer
 
@@ -51,7 +55,7 @@ immutable; `missing show` lists the likely ones. An exact answer does not need t
      20 bytes all mean more runs.
 3. **Name the functions.** `missing show` looks ids up in public databases; anybody can write there, so a
    name can be wrong although its id fits. For an id nobody knows take any name first, get the body right,
-   and then call `missing name`. The id matters: solc orders functions by it, so a wrong one moves code.
+   and then try `missing words`, and `missing name` only when no real name fits. The id matters: solc orders functions by it, so a wrong one moves code.
 4. **Recognise known parts**: OpenZeppelin, Solmate, Solady, Uniswap. Use the exact release that fits.
 5. **Write the whole contract, then walk along the differences.** The first one in a function mostly
    causes the later ones. Look at: the order of statements and of operands, `require` text or custom

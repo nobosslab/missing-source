@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -168,9 +169,7 @@ def invent(id: str, args: str, stem: str, folder: Path, threads: int | None = No
     threads = max(1, min(threads or 64, (os.cpu_count() or 2) // 2))
     # Six characters are 57 billion names, 13 times what a hit takes on average.
     for length in (6, 7):
-        # In the background: on a Mac this means the slow cores only, so the search never gets in anybody's way.
-        gently = ["taskpolicy", "-b"] if sys.platform == "darwin" else ["nice", "-n", "19"]
-        run = subprocess.run([*gently, program, id, f"{stem}_", tail, str(length), str(threads)], stdout=subprocess.PIPE, text=True)
+        run = subprocess.run([*_gently(), program, id, f"{stem}_", tail, str(length), str(threads)], stdout=subprocess.PIPE, text=True)
         if run.returncode not in (0, 1):
             raise RuntimeError("the search program failed")
         name = f"{stem}_{run.stdout.strip()}"
@@ -181,9 +180,46 @@ def invent(id: str, args: str, stem: str, folder: Path, threads: int | None = No
     return None
 
 
-def _program(folder: Path) -> str:
-    source = Path(__file__).with_name("idsearch.c")
-    made = folder / f"idsearch-{hashlib.sha256(source.read_bytes()).hexdigest()[:12]}"
+def spell(wanted: list[tuple[str, str]], hints: list[str], folder: Path, threads: int | None = None, deep: bool = False) -> dict[str, list[str]]:
+    """Real words put together until they fit: two of the common words and `hints` (three with `deep`, some minutes), up to five of the hints alone.
+    `wanted` holds (id, argument types); 0x and 8 digits is a function or an error, 64 digits an event."""
+    for id, _ in wanted:
+        if not re.fullmatch(r"0x([0-9a-f]{8}|[0-9a-f]{64})", id):
+            raise ValueError(f"{id} is neither a function id nor an event hash")
+    hints = list(dict.fromkeys(hints))
+    if any(not re.fullmatch(r"[A-Za-z0-9$]{1,30}", word) for word in hints):
+        raise ValueError("a word may only hold letters and digits")
+    common = Path(__file__).with_name("words.txt").read_text().split()
+    program, found = _program(folder, "wordsearch.c"), {id: [] for id, _ in wanted}
+    threads = max(1, min(threads or 64, (os.cpu_count() or 2) // 2))
+    rounds = [(list(dict.fromkeys([*hints, *common])), 1, 3 if deep else 2)]
+    if hints:
+        rounds.append((hints, 4 if deep else 3, next((n for n in (5, 4) if len(hints) ** n < 3e8), 3)))
+    with tempfile.TemporaryDirectory() as place:
+        words, targets = Path(place, "words"), Path(place, "targets")
+        # An error is written like an event and has an id like a function, so an id of 8 digits is tried both ways.
+        targets.write_text("".join(f"{id[2:]} {kind} ({canonical(args)})\n" for id, args in wanted for kind in ("fe" if len(id) == 10 else "e")))
+        for vocabulary, least, most in rounds:
+            if most < least:
+                continue
+            words.write_text("\n".join(vocabulary) + "\n")
+            run = subprocess.run([*_gently(), program, str(words), str(targets), str(least), str(most), str(threads)],
+                                 stdout=subprocess.PIPE, text=True, check=True)
+            for line in run.stdout.splitlines():
+                id, name = line.split()
+                if "0x" + keccak(name.encode()).hex()[: len(id)] == f"0x{id}" and name not in found[f"0x{id}"]:
+                    found[f"0x{id}"].append(name)
+    return found
+
+
+def _gently() -> list[str]:
+    """In the background: on a Mac this means the slow cores only, so a search never gets in anybody's way."""
+    return ["taskpolicy", "-b"] if sys.platform == "darwin" else ["nice", "-n", "19"]
+
+
+def _program(folder: Path, name: str = "idsearch.c") -> str:
+    source, shared = Path(__file__).with_name(name), Path(__file__).with_name("keccak.h")
+    made = folder / f"{source.stem}-{hashlib.sha256(source.read_bytes() + shared.read_bytes()).hexdigest()[:12]}"
     if not made.exists():
         compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
         if not compiler:
