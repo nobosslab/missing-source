@@ -68,7 +68,7 @@ function poster(task) {
   return item;
 }
 
-const FIRST = 12;
+const FIRST = innerWidth < 700 ? 8 : 12;
 function hang({ open, found }) {
   // The found ones hang among the others.
   const all = [], step = Math.max(2, Math.floor(FIRST / Math.max(1, Math.min(found.length, FIRST / 2))));
@@ -140,6 +140,7 @@ function draw(upTo = grid.drawn) {
   if (last) pen.clearRect(last * cell, high - cell, wide, cell);
   const drawn = grid.cells ? upTo : 0;
   for (let i = 0; i < grid.size; i++) {
+    if (i < drawn && grid.cells[i] === AGREES) { pen.fillStyle = "#3d3d3d"; pen.fillRect((i % across) * cell, Math.floor(i / across) * cell, cell, cell); }
     pen.fillStyle = i < drawn ? INK[grid.cells[i]] : "#fff";
     pen.fillRect((i % across) * cell, Math.floor(i / across) * cell, cell - gap, cell - gap);
   }
@@ -194,7 +195,7 @@ function open(file, at) {
 function restart() {
   now.stop?.abort();
   grid.cells = null;
-  $("steps").replaceChildren(); $("verdict").replaceChildren();
+  $("steps").replaceChildren(); $("verdict").replaceChildren(); $("agreed").hidden = true;
   canvas.setAttribute("aria-label", "One square for each byte of the program. Nothing is checked yet.");
   draw();
 }
@@ -249,7 +250,7 @@ $("run").addEventListener("click", async () => {
     load(`The compiler ${answer.compiler}, ${mb(bench.size)} MB unpacked. Its SHA-256 is the published one.`);
     const make = step("Compiling …"), begun = performance.now();
     const built = await build(bench, { ...answer, sources }, signal);
-    make(`Compiled in ${((performance.now() - begun) / 1000).toFixed(1)} seconds.`);
+    make(`Compiled in ${((performance.now() - begun) / 1000).toFixed(2)} seconds.`);
     const chain = await loading, result = compare(built, chain), whole = result.theirs.length;
     const count = step("Comparing …");
     let seen = 0, good = 0;
@@ -259,7 +260,8 @@ $("run").addEventListener("click", async () => {
     canvas.setAttribute("aria-label", `One square for each byte. ${number(result.agree)} of ${number(whole)} agree.`);
     const same = Object.keys(sources).every((f) => sources[f] === answer.sources[f]);
     if (result.exact) {
-      verdict.replaceChildren(el("p", { className: "stamp" }, "Found"), el("p", { className: "says" }, "Every byte agrees."),
+      $("agreed").hidden = false;
+      verdict.replaceChildren(el("p", { className: "says" }, "Every byte agrees."),
         el("p", {}, same ? "This source gives the very program that runs on Ethereum." : "Your changes did not touch the program. Comments and names of variables leave no trace in it."));
     } else verdict.replaceChildren(...difference(result, built, sources));
   } catch (problem) {
@@ -278,7 +280,7 @@ function difference({ first, ours, theirs, agree }, built, sources) {
     const byte = at < code.length ? code[at].toString(16).padStart(2, "0") : "--";
     return at === first ? el("mark", {}, byte) : byte;
   }).flatMap((b) => [b, " "]);
-  const longer = ours.length - theirs.length, place = sourceOf(built, sources, first);
+  const longer = ours.length - theirs.length, place = longer ? null : sourceOf(built, sources, first);
   return [
     el("p", { className: "says" }, `First difference: byte ${number(first)}.`),
     el("dl", { className: "bytes" }, row("Chain", ""), row("Yours", "")),

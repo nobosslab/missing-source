@@ -25,7 +25,8 @@ Honest limits. This sets a price, it does not make the trick impossible, and the
 honest miners solve little in a week, 35 points are a large part of what is paid, so the floor in the weights
 (DESIGN.md, Pay) is what protects the money, not this file. Real owners who hand in their own source are paid too;
 that is wanted, because the source becomes public. Whoever builds the first block of the day can try many hashes and
-so choose among samples. Source that is published only somewhere else (a repository, another chain) is not noticed.
+so choose among samples, so from RANDAO_SINCE on the sample comes from the chain's own random number, which that
+builder can only take or leave. Source that is published only somewhere else (a repository, another chain) is not noticed.
 
 Same list for everybody
 -----------------------
@@ -62,6 +63,7 @@ MIN_USERS, MIN_BLOCKS, MAX_USERS, MIN_NONCE = 3, 3, 256, 5
 MAX_CALLS, MAX_INPUT = 20, 2048
 COPIES_ASKED = 5  # of equal contracts, how many are looked up before the code counts as unpublished
 MAX_UNSURE = 0.02
+RANDAO_SINCE = date(2026, 12, 23)
 OLDEST_SOLC = (0, 4, 22)
 PATIENCE = 180  # seconds one question may take, all tries together
 SOURCIFY = "https://sourcify.dev/server/v2/contract/1/"
@@ -365,7 +367,8 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         first = reader.first_block(midnight)
         start = reader.first_block(midnight - days * 86400).number
         old, now = hex(start), hex(first.number)
-        numbers = choose(first.hash, start + 1, first.number, blocks)
+        seed = first.hash if day < RANDAO_SINCE else reader.blocks([first.number])[0]["mixHash"]
+        numbers = choose(seed, start + 1, first.number, blocks)
         say(f"block {first.number} {first.hash}, reading {len(numbers)} blocks from {start}")
 
         calls, senders, places, counts = defaultdict(list), defaultdict(dict), defaultdict(set), Counter()

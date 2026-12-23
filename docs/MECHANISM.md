@@ -7,7 +7,7 @@ on the chain, and for nothing else.
 
 Every day at 00:00 UTC each validator makes the same board from Ethereum itself (`missing/board.py`):
 
-1. The hash of the day's first block chooses 300 blocks of the last 14 days.
+1. The random number in the first block of the day chooses 300 blocks of the last 14 days.
 2. All contracts called there are collected, proxies are followed to the code behind them.
 3. What has no source on Sourcify or Etherscan's mirror goes on the board. Equal code counts once.
 4. `worth = (1 + log2(users)) × live instructions / 1000`.

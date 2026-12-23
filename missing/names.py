@@ -168,7 +168,9 @@ def invent(id: str, args: str, stem: str, folder: Path, threads: int | None = No
     threads = max(1, min(threads or 64, (os.cpu_count() or 2) // 2))
     # Six characters are 57 billion names, 13 times what a hit takes on average.
     for length in (6, 7):
-        run = subprocess.run([program, id, f"{stem}_", tail, str(length), str(threads)], stdout=subprocess.PIPE, text=True)
+        # In the background: on a Mac this means the slow cores only, so the search never gets in anybody's way.
+        gently = ["taskpolicy", "-b"] if sys.platform == "darwin" else ["nice", "-n", "19"]
+        run = subprocess.run([*gently, program, id, f"{stem}_", tail, str(length), str(threads)], stdout=subprocess.PIPE, text=True)
         if run.returncode not in (0, 1):
             raise RuntimeError("the search program failed")
         name = f"{stem}_{run.stdout.strip()}"

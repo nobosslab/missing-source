@@ -30,7 +30,7 @@
   <div class="first-body">
     <figure class="portrait">
       <img src="faces/0xc186e6f0163e21be057e95aa135edd52508d14d3.png" width="94" height="93" alt="A square of black and white dots, like a bad photocopy.">
-      <figcaption>All the public could see of it: {{size}} bytes. One dot is one byte.</figcaption>
+      <figcaption>All the public could see of it: {{size}} bytes, one dot each.</figcaption>
     </figure>
     <div class="story">
       <p class="lead">Truebit never published this code. On January 8, 2026 it lost 26&nbsp;million USD through one unchecked plus sign.</p>
@@ -57,15 +57,15 @@
     <div class="bench">
       <div class="result">
         <div class="run"><button class="button" id="run" type="button">Compile and compare</button><p id="settings"></p></div>
-        <canvas id="cells" role="img" aria-label="One square for each byte of the program. Nothing is checked yet."></canvas>
+        <div class="cells"><canvas id="cells" role="img" aria-label="One square for each byte of the program. Nothing is checked yet."></canvas><p class="stamp" id="agreed" hidden>Found</p></div>
+        <div id="verdict" role="status"></div>
         <ul class="key"><li class="k1">agrees</li><li class="k2">differs</li><li class="k3">left out: a hash of the source text, or a value set at deployment</li></ul>
         <ol class="steps" id="steps"></ol>
-        <div id="verdict" role="status"></div>
       </div>
       <div class="source">
         <div class="source-head">
           <label>File <select id="file"></select></label>
-          <span class="source-do"><button class="plain" id="change" type="button"></button><button class="plain" id="undo" type="button" hidden>Undo my changes</button></span>
+          <span class="source-do"><button class="button light" id="change" type="button"></button><button class="plain" id="undo" type="button" hidden>Undo my changes</button></span>
         </div>
         <div class="paper-code" id="editor"><pre class="numbers" aria-hidden="true"></pre><i class="band" hidden></i><textarea id="text" aria-label="The source. You can change it." wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></div>
         <p class="why" id="why"></p>
@@ -142,8 +142,9 @@
     <ol class="commands">
       <li><p>Read the contract.</p><pre tabindex="0" aria-label="First command"><code>uv run missing show 0x…</code></pre></li>
       <li><p>Compare your answer with the chain.</p><pre tabindex="0" aria-label="Second command"><code>uv run missing check answer.json</code></pre></li>
-      <li><p>Promise it on the chain, then publish it.</p><pre tabindex="0" aria-label="Third command"><code>uv run python -m missing.miner --netuid N \
-  --url https://your.site/files --add answer.json</code></pre></li>
+      <li><p>Promise it on the chain, then publish it.</p><pre tabindex="0" aria-label="Third command"><code>uv run python -m missing.miner \
+  --netuid N --add answer.json \
+  --url https://your.site/files</code></pre></li>
     </ol>
     <p>Use any tool or agent you like. The code: <a href="https://github.com/nobosslab/missing-source">github.com/nobosslab/missing-source</a>. It opens soon; the number N comes with it.</p>
   </article>

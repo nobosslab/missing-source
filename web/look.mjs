@@ -26,14 +26,15 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   page.on("pageerror", (e) => want(false, `${kind}: ${e}`));
   page.on("request", (r) => { if (!r.url().startsWith("blob:")) hosts.add(new URL(r.url()).origin); });
   const picture = (name, target = page, more = {}) => target.screenshot({ path: join(shots, `${kind}-${name}.png`), ...more });
-  const wide = async (when) => want(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("body *")].every((e) => { let p = e; while ((p = p.parentElement)) if (["auto", "hidden", "scroll"].includes(getComputedStyle(p).overflowX) && p !== document.body) return true; const r = e.getBoundingClientRect(); return !r.width || r.right <= innerWidth + 1 || !!e.closest(".tape, .poster, svg"); })), `${kind}: no sideways scrolling ${when}`);
+  const wide = async (when) => want(await page.evaluate((width) => innerWidth === width && document.documentElement.scrollWidth <= width && [...document.querySelectorAll("body *")].every((e) => { let p = e; while ((p = p.parentElement)) if (["auto", "hidden", "scroll"].includes(getComputedStyle(p).overflowX) && p !== document.body) return true; const r = e.getBoundingClientRect(); return !r.width || r.right <= width + 1 || !!e.closest(".tape, .poster, svg"); }), options.viewport.width), `${kind}: no sideways scrolling ${when}`);
 
   await page.goto(home + "/");
   await page.locator("#settings").filter({ hasText: "solc" }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await picture("1-first");
+  await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
   await wide("at first");
-  want(await page.locator(".poster").count() === 12 && await page.locator(".poster.known").count() === board.found.length, `${kind}: 12 posters hang, all ${board.found.length} found ones among them`);
+  want(await page.locator(".poster").count() === (kind === "phone" ? 8 : 12) && await page.locator(".poster.known").count() === board.found.length, `${kind}: the first posters hang, all ${board.found.length} found ones among them`);
   await page.locator("#check").screenshot({ path: join(shots, `${kind}-2-check-before.png`) });
 
   const run = async () => {
@@ -55,9 +56,9 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   }
   if (process.env.ONLY !== "pictures") {
     const box = page.locator("#text"), source = await box.inputValue();
-    await box.fill(source.replace("contract ", "// only a comment\ncontract "));
+    await box.fill(source.replace(/^contract /m, "// only a comment\ncontract "));
     want((await run()) === "Every byte agrees.", `${kind}: a comment changes nothing`);
-    await box.fill(source.replace("contract ", "contrakt <img src=x onerror=alert(1)> "));
+    await box.fill(source.replace(/^contract /m, "contrakt <img src=x onerror=alert(1)> "));
     want((await run()) === "This does not compile." && (await page.locator("#verdict img").count()) === 0, `${kind}: a broken source shows the compiler's words as text`);
     await page.locator("#undo").click();
   }

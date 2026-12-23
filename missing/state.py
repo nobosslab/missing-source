@@ -5,8 +5,10 @@ It runs as its own process, because the EVM blocks Python while it waits for sta
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -89,7 +91,10 @@ def serve(file: Path, offline: bool) -> None:
 
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     print(door.server_port, flush=True)
-    door.serve_forever()
+    threading.Thread(target=door.serve_forever, daemon=True).start()
+    parent = os.getppid()
+    while os.getppid() == parent:  # when the validator dies, this ends too
+        time.sleep(2)
 
 
 class Node:
