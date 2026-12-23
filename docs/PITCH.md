@@ -14,7 +14,9 @@ subnets need a judge. Here the judge is a compiler.
 **Mechanism.** Paid only for improvement over the best known answer, first promise on chain wins, identities do not
 help, copies come too late, unearned pay is burned. 16 attacks are written down with their tests.
 
-**Proof that it works.** BENCHMARK_SHORT
+**Proof that it works.** We drew 17 contracts by lot from one day's board. A general AI agent with our tools wrote 16 of them back
+byte for byte, in 1 to 54 minutes each, the largest with 15,000 instructions. In the 17th every function is equal and only the order differs.
+The sources of contracts that hold other people's money stay with us until someone has audited them.
 
 **Who pays.** Wallets and explorers that want to show what a contract does before a user signs. Exchanges and funds before
 listing or depositing. Auditors and incident teams, whose first hours go into reading bytecode. Teams that lost their own source.
