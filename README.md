@@ -45,9 +45,10 @@ A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this r
 |---|---|---|---|---|
 | small | 5 | 5 | 264 to 2,188 | 1 to 10 minutes |
 | middle | 6 | 6 | 2,816 to 7,055 | 7 to 29 minutes |
-| large | 6 | LARGE | 11,711 to 15,527 | 12 to 54 minutes |
+| large | 6 | 5 | 11,711 to 15,527 | 12 to 54 minutes |
 
-They are routers, a bridge that held 34 ETH, order takers of trading firms, fake tokens. The honest limits: for two of the large ones
+In the sixth large one, a router, every function is equal, but the compiler places a few helpers in another order: after 74 minutes and
+five names found by search the layout still differs. They are routers, a bridge that held 34 ETH, order takers of trading firms, fake tokens. The honest limits: for two of the large ones
 the agent found an older, published relative and started from it. Names that no database knows are made up to fit
 their four-byte id and marked as guesses in the source, and so are constructors, which the deployed code does not
 contain. One router calls eight linked libraries that are contracts of their own; those are stubs in our answer.
