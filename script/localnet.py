@@ -1,6 +1,8 @@
 """Build a subnet on a private chain: an owner who validates, and two miners.
 
-docker run -d --name ms-chain -p 127.0.0.1:9954:9944 ghcr.io/raofoundation/subtensor-localnet:testnet"""
+docker run -d --name ms-chain -p 127.0.0.1:9954:9944 ghcr.io/raofoundation/subtensor-localnet:testnet
+Remove the container when you are done (`docker rm -f ms-chain`): it keeps calling peers of the public network, and
+after an hour of that a home router refused connections for everybody behind it."""
 import asyncio
 import contextlib
 import io
