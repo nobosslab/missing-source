@@ -20,10 +20,11 @@ from .behaviour import Call
 from .board import Board, build_board
 from .chain import ARCHIVES, code_at, rpc
 from .ledger import Entry, Ledger, Payment
-from .score import BEHAVIOUR, judge
+from .score import BEHAVIOUR, Verdict, judge
 
 SEED_DELAY = 25  # the questions come from a block this much younger than the commitment
 NEW_PER_MINER = 10  # answers judged per miner and round; the rest wait
+WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
 STRIKES = 5  # useless answers in a row, after which a miner waits a day
 DAY = 7200
 OPEN_DAYS = 14
@@ -39,6 +40,7 @@ class Books:
         self.entries: dict[str, Entry] = {}
         self.notes: dict[str, list[str]] = {}  # hotkey -> [digest of its list, where its files are]
         self.strikes: dict[str, list[int]] = {}  # hotkey -> [useless answers in a row, block it waits for]
+        self.trouble: dict[str, list[int]] = {}  # digest -> [failed checks, block to wait for]
         self.verdicts: list[dict] = []
         self.orders: list[dict] = []
         self.read_to = 0  # last block searched for orders
@@ -46,8 +48,8 @@ class Books:
             kept = json.loads(self.file.read_text())
             self.ledger = Ledger(kept["worth"], kept["best"], [Payment(**p) for p in kept["payments"]], set(kept["settled"]))
             self.entries = {e["digest"] + e["hotkey"]: Entry(**e) for e in kept["entries"]}
-            for name in ("notes", "strikes", "verdicts", "orders", "read_to"):
-                setattr(self, name, kept[name])
+            for name in ("notes", "strikes", "trouble", "verdicts", "orders", "read_to"):
+                setattr(self, name, kept.get(name, getattr(self, name)))
 
     def save(self) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -55,7 +57,7 @@ class Books:
         part.write_text(json.dumps({
             "worth": self.ledger.worth, "best": self.ledger.best, "payments": [asdict(p) for p in self.ledger.payments],
             "settled": sorted(self.ledger.settled), "entries": [asdict(e) for e in self.entries.values()],
-            "notes": self.notes, "strikes": self.strikes, "verdicts": self.verdicts[-5000:],
+            "notes": self.notes, "strikes": self.strikes, "trouble": self.trouble, "verdicts": self.verdicts[-5000:],
             "orders": self.orders, "read_to": self.read_to,
         }))
         os.replace(part, self.file)
@@ -140,24 +142,35 @@ class Validator:
             file.write_text(code_at(address, block, archive=True).hex())
         return bytes.fromhex(file.read_text())
 
-    def judge_entry(self, entry: Entry, seed: str) -> None:
+    def judge_entry(self, entry: Entry, seed: str, now: int) -> bool:
+        """False when this machine could not check: later answers for the same contract must wait then."""
         task, block = self.tasks[entry.contract]
         base, started = self.books.notes[entry.hotkey][1], time.time()
         try:
             answer = json.loads(wire.fetch(base, entry.digest, local=self.local))
         except (wire.Unreachable, ValueError) as problem:
             self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {problem}")
-            return
+            return True
         if not isinstance(answer, dict) or str(answer.get("address")).lower() != entry.contract:
             self.books.ledger.settled.add(entry.digest)
-            return
+            return True
         best = self.books.ledger.best.get(entry.contract, 0.0)
         header = None  # without it only an exact answer counts, and nothing else could still beat the best one
-        if best < BEHAVIOUR:
-            header = rpc("eth_getBlockByNumber", hex(block.number), False, url=ARCHIVES[0])
-        calls = [Call(to_checksum_address(c["caller"]), bytes.fromhex(c["input"][2:]), int(c["value"])) for c in task.calls]
-        verdict = judge(answer, self.code(task.address, block.number), at=task.at, block=header, seed=seed, calls=calls,
-                        state=self.folder / "state" / f"{entry.contract}.json", offline=self.offline_state)
+        try:
+            if best < BEHAVIOUR:
+                header = rpc("eth_getBlockByNumber", hex(block.number), False, url=ARCHIVES[0])
+            calls = [Call(to_checksum_address(c["caller"]), bytes.fromhex(c["input"][2:]), int(c["value"])) for c in task.calls]
+            verdict = judge(answer, self.code(task.address, block.number), at=task.at, block=header, seed=seed, calls=calls,
+                            state=self.folder / "state" / f"{entry.contract}.json", offline=self.offline_state)
+        except Exception as problem:  # a node that is down, or an answer made to break the check: nobody else may suffer
+            tried = self.books.trouble.get(entry.digest, [0, 0])[0]
+            self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: could not be checked ({str(problem)[:120]})")
+            if tried < len(WAITS):
+                self.books.trouble[entry.digest] = [tried + 1, now + WAITS[tried]]
+                self.books.save()
+                return False
+            verdict = Verdict(0.0, why=f"could not be checked {tried + 1} times")
+        self.books.trouble.pop(entry.digest, None)
         points = self.books.ledger.settle(entry, verdict.score)
         count, _ = self.books.strikes.get(entry.hotkey, (0, 0))
         self.books.strikes[entry.hotkey] = [0, 0] if verdict.score else [count + 1, entry.block + DAY]
@@ -167,6 +180,7 @@ class Validator:
         self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {verdict.score:.3f} ({verdict.why.splitlines()[0][:90]}) "
                  f"-> {points:.2f} points")
         self.books.save()
+        return True
 
     async def round(self, chain) -> dict[int, float]:
         """One pass. Reads only finalised blocks, so two validators see the same history."""
@@ -182,11 +196,15 @@ class Validator:
         self.books.read_to = now
         await asyncio.to_thread(self.open_tasks)
         await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
+        held = set()  # contracts whose earliest answer could not be checked yet; later answers may not overtake it
         for entry in self.due(now):
-            if self.books.ledger.best.get(entry.contract, 0) >= 1:
-                continue  # solved a moment ago by an earlier answer
-            seed, _ = await wire.raw_block(chain, entry.block + SEED_DELAY)
-            await asyncio.to_thread(self.judge_entry, entry, seed)
+            if self.books.ledger.best.get(entry.contract, 0) >= 1 or entry.contract in held:
+                continue  # solved a moment ago by an earlier answer, or waiting for one
+            seed = ""
+            if self.books.trouble.get(entry.digest, [0, 0])[1] <= now:
+                seed, _ = await wire.raw_block(chain, entry.block + SEED_DELAY)
+            if not seed or not await asyncio.to_thread(self.judge_entry, entry, seed, now):
+                held.add(entry.contract)
         shares, unearned = self.books.ledger.weights(now, set(members))
         owner = (await chain.subnets.metagraph(self.netuid)).owner_hotkey
         weights = {members[h].uid: share for h, share in shares.items() if h != owner}
@@ -196,6 +214,17 @@ class Validator:
         return weights
 
     async def run(self, every: float = 120.0, rounds: int | None = None, dry: bool = False) -> None:
+        """Forever: a lost connection ends one session, not the validator. With `rounds` an error is raised."""
+        while True:
+            try:
+                return await self.session(every, rounds, dry)
+            except Exception as problem:
+                if rounds is not None:
+                    raise
+                self.say(f"starting again in {every:.0f} seconds after {type(problem).__name__}: {str(problem)[:200]}")
+                await asyncio.sleep(every)
+
+    async def session(self, every: float, rounds: int | None, dry: bool) -> None:
         async with bt.Subtensor(self.network) as chain:
             sent, block_sent = None, 0
             while rounds is None or rounds > 0:

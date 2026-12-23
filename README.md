@@ -88,7 +88,7 @@ uv run python -m missing.validator --netuid N --wallet W
 ```
 
 Python 3.11 to 3.13, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough. An exact answer
-costs about a second, a non-exact one about a minute and a half. `docker compose up validator` runs it with the compiler
+costs about a second, a non-exact one a few minutes the first time. `docker compose up validator` runs it with the compiler
 shut in a container.
 
 ## Buy

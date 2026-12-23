@@ -20,6 +20,10 @@ class Rejected(Exception):
     """The answer breaks a rule. The message says which."""
 
 
+class Trouble(Exception):
+    """This machine could not check. That says nothing about the answer, so it is tried again later."""
+
+
 @dataclass
 class Built:
     code: bytes
@@ -36,10 +40,14 @@ def compiler(version: str) -> str:
         raise Rejected("compiler must look like 0.8.24")
     try:
         if version not in {str(v) for v in solcx.get_installed_solc_versions()}:
+            if version not in {str(v) for v in solcx.get_installable_solc_versions()}:
+                raise Rejected(f"there is no solc {version} for this machine")
             solcx.install_solc(version)
         return str(solcx.install.get_executable(version))
+    except Rejected:
+        raise
     except Exception as problem:
-        raise Rejected(f"solc {version} is not available: {problem}") from problem
+        raise Trouble(f"solc {version} could not be fetched: {problem}") from problem
 
 
 def _box():

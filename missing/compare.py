@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .build import Built
+from .build import Built, Rejected
 from .bytecode import ops, split_metadata
 
 
@@ -56,7 +56,10 @@ def with_immutables(built: Built, values: dict[str, str]) -> bytes:
     """The runtime code as the constructor would have left it."""
     code = bytearray(built.code)
     for name, places in built.holes.items():
-        word = bytes.fromhex(str(values.get(name, "0x")).removeprefix("0x").zfill(64))[-32:]
+        try:
+            word = bytes.fromhex(str(values.get(name, "0x")).removeprefix("0x").zfill(64))[-32:]
+        except ValueError:
+            raise Rejected(f"the immutable {name} needs a hex value") from None
         for start, length in places:
             code[start : start + length] = word[-length:]
     return bytes(code)

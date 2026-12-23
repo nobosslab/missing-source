@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import kit
-from .build import Rejected, build
+from .build import Rejected, Trouble, build
 from .bytecode import listing, solc_version, split_metadata
 from .chain import code_at
 from .compare import compare
@@ -56,7 +56,7 @@ def check(args) -> None:
         print(f"the chain's code was made by solc {version}, not by {answer.get('compiler')}: change that first")
     try:
         built = build(answer)
-    except Rejected as problem:
+    except (Rejected, Trouble) as problem:
         raise SystemExit(f"rejected: {problem}") from None
     match = compare(built, chain)
     ours, theirs = split_metadata(built.code)[0], split_metadata(chain)[0]

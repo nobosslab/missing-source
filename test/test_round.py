@@ -160,3 +160,32 @@ def test_ordering_from_yourself_loses_money():
     burned = 1000.0
     pay = orders.points(burned) / FLOOR * orders.MINERS_WEEK  # the most it can bring, when nobody else earns
     assert pay == pytest.approx(burned * orders.RETURN)
+
+
+def test_a_check_that_fails_holds_its_place_and_ends(world, monkeypatch):
+    """A node that is down must not cost the first miner its pay, and an answer that breaks the check must not stop the rest."""
+    from missing import validator
+
+    real, down = validator.judge, [True]
+
+    def judge(given, *args, **more):
+        if down[0] and given["contract"] == answer("klik-router")["contract"] and "// second" not in given["sources"]["Main.sol"]:
+            raise RuntimeError("node is down")
+        return real(given, *args, **more)
+
+    monkeypatch.setattr(validator, "judge", judge)
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("klik-router"), answer("truebit")]))
+    world.chain.now += 1
+    second = answer("klik-router")
+    second["sources"]["Main.sol"] += "// second"
+    world.publish(world.chain.promise("boris", world.files, world.url, [second]))
+    assert world.look()[0] == {0: 1 - 30 / FLOOR, 1: 30 / FLOOR}  # the other contract is paid, boris waits
+    for _ in validator.WAITS[:-1]:
+        weights, _ = world.look(max(validator.WAITS))
+        assert 2 not in weights
+    if_it_recovers = world.books.with_name("copy")
+    shutil.copytree(world.books, if_it_recovers)
+    down[0] = False
+    assert world.look(max(validator.WAITS), if_it_recovers)[0][1] == 45 / FLOOR
+    down[0] = True
+    assert world.look(max(validator.WAITS))[0][2] == 15 / FLOOR  # it never could be checked: the next one is paid

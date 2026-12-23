@@ -48,12 +48,18 @@ def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | Non
 
 def _by_behaviour(built: Built, answer, code, plain, at, block, seed, calls, state, offline, effort) -> Verdict:
     values = answer.get("immutables", {})
+    if not isinstance(values, dict):
+        return Verdict(0.0, why="immutables must map names to values")
     if set(built.holes) - set(values):
         return Verdict(0.0, why=f"immutables without a value: {', '.join(sorted(set(built.holes) - set(values)))}")
+    try:
+        filled = with_immutables(built, values)
+    except Rejected as problem:
+        return Verdict(0.0, why=str(problem))
     with Node(state, offline) as url:
         cast, stored = find_cast(url, block, at, code)
         original = Bench(url, block, at, code, cast)
-        copy = Bench(url, block, at, with_immutables(built, values), cast)
+        copy = Bench(url, block, at, filled, cast)
         prober = Prober(original, code, cast, stored, seed + at.lower(), calls, effort)
         result = trial(original, copy, code, built.selectors, prober)
     score = 0.0 if result.foul else round(BEHAVIOUR * plain * result.share, 6)
