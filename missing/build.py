@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import resource
 import subprocess
@@ -39,6 +40,8 @@ def compiler(version: str) -> str:
     if not re.fullmatch(r"0\.\d{1,2}\.\d{1,2}", version):
         raise Rejected("compiler must look like 0.8.24")
     try:
+        if os.environ.get("SOLCX_BINARY_PATH"):  # solcx expects the folder to exist already
+            os.makedirs(os.environ["SOLCX_BINARY_PATH"], exist_ok=True)
         if version not in {str(v) for v in solcx.get_installed_solc_versions()}:
             if version not in {str(v) for v in solcx.get_installable_solc_versions()}:
                 raise Rejected(f"there is no solc {version} for this machine")

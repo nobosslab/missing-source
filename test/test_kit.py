@@ -193,3 +193,15 @@ def test_real_words_are_found_for_an_id(tmp_path):
 
     found = spell([(function_id("solverRefund(bytes32)"), "bytes32"), ("0x" + "ab" * 32, "address")], ["solver"], tmp_path, 2)
     assert found["0x0fea20a7"] == ["solverRefund(bytes32)"] and found["0x" + "ab" * 32] == []
+
+
+def test_a_compiler_folder_that_does_not_exist_yet_is_made(tmp_path, monkeypatch):
+    from missing import build
+
+    folder = tmp_path / "solc" / "here"
+    monkeypatch.setenv("SOLCX_BINARY_PATH", str(folder))
+    monkeypatch.setattr(build.solcx, "get_installed_solc_versions", lambda: [])
+    monkeypatch.setattr(build.solcx, "get_installable_solc_versions", lambda: ["0.8.25"])
+    monkeypatch.setattr(build.solcx, "install_solc", lambda version: (folder / f"solc-v{version}").write_text(""))
+    monkeypatch.setattr(build.solcx.install, "get_executable", lambda version: folder / f"solc-v{version}")
+    assert build.compiler("0.8.25") == str(folder / "solc-v0.8.25")
