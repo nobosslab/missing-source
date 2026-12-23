@@ -27,6 +27,7 @@ NEW_PER_MINER = 10  # answers judged per miner and round; the rest wait
 STRIKES = 5  # useless answers in a row, after which a miner waits a day
 DAY = 7200
 OPEN_DAYS = 14
+MAX_STEPS = 500  # lists read back per miner
 
 
 class Books:
@@ -92,19 +93,31 @@ class Validator:
                 self.books.ledger.worth[order["contract"]] += orders.points(order["alpha"])
                 order["counted"] = True
 
-    def read_notes(self, found: dict[str, tuple[str, int]]) -> None:
-        """`found` is hotkey -> (text, block of the commitment)."""
+    async def read_notes(self, chain, found: dict[str, tuple[str, int]]) -> None:
+        """`found` is hotkey -> (text, block of the commitment). Each list names the one before it, so a validator
+        that starts today walks back and dates every answer by the first block that held its promise."""
         for hotkey, (text, block) in sorted(found.items()):
             note = wire.Note.parse(text)
             if not note or self.books.notes.get(hotkey) == [note.digest, note.base]:
                 continue
+            known = self.books.notes.get(hotkey, [None])[0]
+            step, dated = (block, note.digest), {}
             try:
-                rows = wire.read_list(wire.fetch(note.base, note.digest, local=self.local), hotkey)
+                for _ in range(MAX_STEPS):
+                    rows, before = wire.read_list(await asyncio.to_thread(wire.fetch, note.base, step[1], local=self.local), hotkey)
+                    for place, (address, name) in enumerate(rows):
+                        dated[name] = Entry(step[0], hotkey, place, address, name)
+                    if not before or before[1] == known or before[0] >= step[0]:
+                        break
+                    if not wire.promised_in((await wire.raw_block(chain, before[0]))[1], hotkey, before[1]):
+                        break  # a date without a promise on chain counts for nothing
+                    step = before
             except (wire.Unreachable, ValueError) as problem:
-                self.say(f"{hotkey[:8]} list {note.digest[:8]}: {problem}")
-                continue  # not published yet; it is asked for again next time
-            for place, (address, name) in enumerate(rows):
-                self.books.entries.setdefault(name + hotkey, Entry(block, hotkey, place, address, name))
+                self.say(f"{hotkey[:8]} list {step[1][:8]}: {problem}")
+                if not dated:
+                    continue  # not published yet; it is asked for again next time
+            for entry in dated.values():
+                self.books.entries.setdefault(entry.digest + hotkey, entry)
             self.books.notes[hotkey] = [note.digest, note.base]
 
     def due(self, now: int) -> list[Entry]:
@@ -168,11 +181,11 @@ class Validator:
             self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
         self.books.read_to = now
         await asyncio.to_thread(self.open_tasks)
-        await asyncio.to_thread(self.read_notes, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
+        await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
         for entry in self.due(now):
             if self.books.ledger.best.get(entry.contract, 0) >= 1:
                 continue  # solved a moment ago by an earlier answer
-            seed = (await chain.block_info(entry.block + SEED_DELAY)).hash
+            seed, _ = await wire.raw_block(chain, entry.block + SEED_DELAY)
             await asyncio.to_thread(self.judge_entry, entry, seed)
         shares, unearned = self.books.ledger.weights(now, set(members))
         owner = (await chain.subnets.metagraph(self.netuid)).owner_hotkey

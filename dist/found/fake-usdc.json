@@ -1,0 +1,31 @@
+{
+ "address": "0x4660206930d84bbe7f06ccbe7b3e000b11a8cd1e",
+ "title": "A fake USDC",
+ "what": "Calls itself “USDC Swap”. Its transfer function moves nothing: it only writes a note that somebody has paid.",
+ "know": "If your wallet shows a payment you never made, do not copy the address from it. Planting that address is what this contract is for.",
+ "mark": {
+  "file": "Main.sol",
+  "text": "emit Transfer(victim, sender, amount);",
+  "why": "No balance changes. This line only announces a payment, and it names the victim as the sender."
+ },
+ "try": {
+  "say": "Swap sender and victim",
+  "from": "emit Transfer(victim, sender, amount);",
+  "to": "emit Transfer(sender, victim, amount);"
+ },
+ "answer": {
+  "address": "0x4660206930d84bbe7f06ccbe7b3e000b11a8cd1e",
+  "compiler": "0.8.30",
+  "contract": "Main.sol:FakeToken",
+  "sources": {
+   "Main.sol": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.30;\n\n/// Imitation token: it announces transfers that never happen. transfer() only emits a\n/// forged event, no balance ever changes, and anyone may rename the token at any time.\n/// On the chain it was named \"USDC Swap\" with the symbol \"USD\\u200bC\" (a zero-width space\n/// inside, to look like USDC).\ncontract FakeToken {\n    // No function writes balances or the supply; only the constructor could have.\n    mapping(address => uint256) private _balances;\n    uint256 private _totalSupply;\n    string private _name;\n    string private _symbol;\n    uint8 private _decimals;\n    address private _owner;\n\n    event Transfer(address indexed from, address indexed to, uint256 value);\n\n    modifier onlyOwner() {\n        require(msg.sender == _owner, \"Caller is not the owner\");\n        _;\n    }\n\n    // The constructor is not part of the deployed code; this one is a guess that fills the storage.\n    constructor(string memory name_, string memory symbol_, uint8 decimals_) {\n        _name = name_;\n        _symbol = symbol_;\n        _decimals = decimals_;\n        _owner = msg.sender;\n    }\n\n    function name() public view returns (string memory) {\n        return _name;\n    }\n\n    function symbol() public view returns (string memory) {\n        return _symbol;\n    }\n\n    function decimals() public view returns (uint8) {\n        return _decimals;\n    }\n\n    function totalSupply() public view returns (uint256) {\n        return _totalSupply;\n    }\n\n    function owner() public view returns (address) {\n        return _owner;\n    }\n\n    function balanceOf(address account) public view returns (uint256) {\n        return _balances[account];\n    }\n\n    /// DANGER: no owner check. Anyone can change the name and the symbol.\n    /// The original name is unknown; this one is made up to have the same id, 0x75ea0582.\n    function setNameAndSymbol_g9TKs8(string memory name_, string memory symbol_) public returns (bool) {\n        _name = name_;\n        _symbol = symbol_;\n        return true;\n    }\n\n    /// Meaningless bit mixing, used by nothing: probably there to make each copy's bytecode unique.\n    /// The original name is unknown; this one is made up to have the same id, 0x892f5995.\n    function scramble_nCeGo4(uint256 a, uint256 b) public pure returns (uint256) {\n        uint256 mixed = a ^ b ^ 0x6f30c227;\n        mixed = mixed | (b & 0x79cc4247);\n        mixed = ~(mixed ^ a);\n        mixed = ~(mixed ^ a);\n        return mixed;\n    }\n\n    /// DANGER: moves nothing, and the event is reversed: it claims that `victim` sent `amount`\n    /// to the caller. Any address can be named, without its consent. Wallets and explorers then\n    /// list a payment the victim never made, which plants the caller's (look-alike) address in\n    /// the victim's history (\"address poisoning\").\n    function transfer(address victim, uint256 amount) public returns (bool) {\n        address sender = msg.sender;\n        // The mixed value is thrown away; it has no effect.\n        uint256 from = uint256(uint160(sender));\n        uint256 dest = uint256(uint160(victim));\n        uint256 mixed = from ^ dest ^ 0x6a2a1d5f;\n        mixed = mixed | (dest & 0x78f83ce5);\n        emit Transfer(victim, sender, amount);\n        return true;\n    }\n\n    /// The owner takes any ERC-20 token held by this contract: calls token.transfer(owner, amount).\n    /// A failed call is ignored.\n    function withdrawToken(address token, uint256 amount) external onlyOwner {\n        assembly {\n            mstore(0, shl(224, 0xa9059cbb)) // transfer(address,uint256)\n            mstore(4, caller())\n            mstore(36, amount)\n            let ok := call(gas(), token, 0, 0, 68, 0, 0)\n        }\n    }\n\n    /// The owner takes all ether held by this contract. A failed call is ignored.\n    function withdrawETH() external onlyOwner {\n        assembly {\n            let ok := call(gas(), caller(), selfbalance(), 0, 0, 0, 0)\n        }\n    }\n}\n"
+  },
+  "settings": {
+   "optimizer": {
+    "enabled": false,
+    "runs": 200
+   },
+   "evmVersion": "cancun"
+  }
+ }
+}

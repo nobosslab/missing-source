@@ -6,19 +6,24 @@ Somebody can deploy a contract whose source he keeps, have his own wallets call 
 and hand in the source. What stands in the way:
 
 - The code must be older than the whole sample (`days`), so a contract cannot be made for a board already known.
+  A proxy must point to the same target at the start and at the end of it, or one busy proxy could lend its calls
+  to a new fake every day.
 - A sender counts only if it had sent MIN_NONCE transactions before the sample began. Wallets must be prepared
   weeks ahead, each for the price of a few transfers.
-- MIN_USERS different senders, seen in MIN_BLOCKS different sampled blocks. Only about one block in 336 is read
-  (300 of 14 days) and which ones is not known before, so a burst in one block is not enough: to be seen in three
-  blocks of one day's sample takes about 1000 calls spread over the window, roughly 25 million gas.
+- MIN_USERS different senders, seen in MIN_BLOCKS different sampled blocks. Only one block in 336 is read (300 of
+  14 days), one from each stretch of an hour, and which ones is not known before. So a burst is worth nothing. For an
+  even chance on a given day about 900 calls from many wallets must be spread over the two weeks; about 300 are
+  enough for a chance of 6% each day.
 - Users are counted up to MAX_USERS and enter as a logarithm: twice the wallets add one step, not twice the pay.
+  Every sender counts once, however many copies or proxies of the code he calls.
 - Equal code is one task, addresses and 32-byte constants ignored, so each further fake needs a really different
-  program and its own deployment (up to 5 million gas), and is paid once.
+  program, its own deployment and its own calls, and is paid once.
 
-Honest limits. This sets a price, it does not make the trick impossible. With the base fee of December 2026
-(about 0.2 gwei) one fake costs in the order of 0.005 ether, and it pays whenever the day's reward for its share of
-the board is higher. Many fakes can share the wallets, and one call can pass through many contracts only if each is
-called directly, so calls do not get cheaper by the dozen. Real owners who hand in their own source are paid too;
+Honest limits. This sets a price, it does not make the trick impossible, and the price is low while gas is cheap:
+900 calls, 50 prepared wallets and the deployment of a full-size contract are about 35 million gas, 0.01 ether at the
+0.3 gwei people paid in December 2026. Such a fake is worth about 35 points where the whole board had 2200. If the
+honest miners solve little in a week, 35 points are a large part of what is paid, so the floor in the weights
+(DESIGN.md, Pay) is what protects the money, not this file. Real owners who hand in their own source are paid too;
 that is wanted, because the source becomes public. Whoever builds the first block of the day can try many hashes and
 so choose among samples. Source that is published only somewhere else (a repository, another chain) is not noticed.
 
@@ -35,6 +40,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 import threading
 import time
@@ -64,6 +70,9 @@ MIRROR = ("https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
 IMPLEMENTATION = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 BEACON = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50"
 OLD_OPENZEPPELIN = "0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3"
+SLOTS = (IMPLEMENTATION, BEACON, OLD_OPENZEPPELIN)
+SMALL = 3000
+CALL_FAILED = re.compile("revert|out ?of ?gas|opcode|jump|stack|static|halt|evm ?error|protection|out of bounds", re.I)
 CLONE = bytes.fromhex("363d3d373d3d3d363d73"), bytes.fromhex("5af43d82803e903d91602b57fd5bf3")
 
 _http = httpx.Client(timeout=40, limits=httpx.Limits(max_connections=6))
@@ -132,7 +141,7 @@ class Reader:
             url = nodes[0]
             try:
                 rows = {row["id"]: row for row in _http.post(url, json=body).json()}
-                return [_result(rows[i]) for i in range(len(calls))]
+                return [_result(method, rows[i]) for i, (method, _) in enumerate(calls)]
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as problem:
                 why = f"{url}: {problem!r}"
             with self.lock:
@@ -148,6 +157,12 @@ class Reader:
 
     def state(self, calls: list[tuple[str, list]]) -> list:
         return self._all(self.state_nodes, calls, 100)
+
+    def ask_beacons(self, beacons: list[str], block: str) -> list[str]:
+        """Beacons are strangers' code and may be built to fail. They get little gas, and each is asked alone, so
+        that one of them cannot spoil the answers of the others."""
+        call = {"data": "0x5c60da1b", "gas": hex(200_000)}  # implementation()
+        return self._all(self.state_nodes, [("eth_call", [{"to": b, **call}, block]) for b in beacons], 1)
 
     def blocks(self, numbers: list[int | str], full: bool = False) -> list[dict]:
         tags = [hex(n) if isinstance(n, int) else n for n in numbers]
@@ -174,9 +189,9 @@ class Reader:
         return Block(low, int(found["timestamp"], 16), found["hash"])
 
 
-def _result(row: dict):
+def _result(method: str, row: dict):
     if "error" in row:
-        if "revert" in str(row["error"]).lower():  # an answer, not a failure: the called contract refused
+        if method == "eth_call" and CALL_FAILED.search(str(row["error"])):  # the contract failed, not the node
             return "0x"
         raise ValueError(row["error"])
     if row["result"] is None:
@@ -198,31 +213,53 @@ def follow(reader: Reader, called: list[str], old: str, now: str) -> dict[str, t
 
     Code is read as it was before the sample, so what is younger comes back empty. It cannot have changed since:
     code is fixed once deployed (since the Cancun fork also for contracts that destroy themselves)."""
-    where, codes, slots, going = {a: a for a in called}, {}, {}, list(called)
+    where, codes, going = {a: a for a in called}, {}, list(called)
     for _ in range(4):  # a clone of a proxy with a beacon needs three steps
         new = sorted({where[a] for a in going} - codes.keys())
         texts = reader.state([("eth_getCode", [a, old]) for a in new])
         codes |= {a: bytes.fromhex(text[2:]) for a, text in zip(new, texts)}
         # The slots belong to the called address, whichever code is running there.
-        ask = [a for a in going if a not in slots and 0xF4 in codes[where[a]]]
-        places = (IMPLEMENTATION, BEACON, OLD_OPENZEPPELIN)
-        words = reader.state([("eth_getStorageAt", [a, slot, now]) for a in ask for slot in places])
-        rows = [[_address(w) for w in words[i : i + 3]] for i in range(0, len(words), 3)]
-        beacons = sorted({row[1] for row in rows if row[1]})
-        behind = reader.state([("eth_call", [{"to": b, "data": "0x5c60da1b"}, now]) for b in beacons])
-        behind = {b: _address(word) for b, word in zip(beacons, behind)}
-        slots |= {a: row[0] or behind.get(row[1]) or row[2] for a, row in zip(ask, rows)}
+        ask = {a: _slots(codes[where[a]]) for a in going}
+        targets = _targets(reader, ask, now)
+        before = _targets(reader, {a: ask[a] for a in targets}, old)
         moved = []
         for a in going:
             code = codes[where[a]]
-            target = slots.get(a)
             if code.startswith(CLONE[0]) and code[30:45] == CLONE[1]:
                 target = "0x" + code[10:30].hex()
+            else:
+                target = targets.get(a)
+                if target != before.get(a):
+                    where[a] = ""  # changed during the sample
+                    continue
             if target and target != where[a]:
                 where[a] = target
                 moved.append(a)
         going = moved
     return {a: (where[a], codes.get(where[a], b"")) for a in called}
+
+
+def _slots(code: bytes) -> list[str]:
+    """The slots worth reading. A proxy usually mentions its slot (without the last byte, because some compute
+    "hash - 1" when they run), but some use an immutable and fill the slot only for show; those are small."""
+    if 0xF4 in code and len(code) < SMALL:
+        return list(SLOTS)
+    return [slot for slot in SLOTS if bytes.fromhex(slot[2:-2]) in code]
+
+
+def _targets(reader: Reader, ask: dict[str, list[str]], block: str) -> dict[str, str]:
+    """What the proxies point to at a block. Addresses that point nowhere are missing in the answer."""
+    pairs = [(a, slot) for a, slots in ask.items() for slot in slots]
+    words = reader.state([("eth_getStorageAt", [a, slot, block]) for a, slot in pairs])
+    held = {pair: found for pair, word in zip(pairs, words) if (found := _address(word))}
+    beacons = sorted({found for (_, slot), found in held.items() if slot == BEACON})
+    behind = {b: _address(word) for b, word in zip(beacons, reader.ask_beacons(beacons, block))}
+    targets = {}
+    for (a, slot), found in held.items():
+        found = behind[found] if slot == BEACON else found
+        if found:
+            targets.setdefault(a, found)
+    return targets
 
 
 def _address(word: str) -> str | None:
@@ -288,14 +325,10 @@ def _on_mirror(address: str, before: int) -> bool:
 @dataclass
 class Group:
     """Contracts with equal code."""
-    code: bytes
     members: dict[str, str] = field(default_factory=dict)  # called address -> address of the code
     seen: Counter = field(default_factory=Counter)  # called address -> calls
     senders: dict[str, None] = field(default_factory=dict)
     blocks: set[int] = field(default_factory=set)
-    users: int = 0
-    live: int = 0
-    worth: float = 0
 
     def main(self) -> str:
         return min(self.members, key=lambda a: (-self.seen[a], a))
@@ -342,13 +375,13 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
                 counts["transactions"] += 1
                 if not tx.get("to") or len(tx["input"]) < 10:
                     continue
-                to, size = tx["to"].lower(), len(tx["input"]) // 2 - 1
+                to, sender, size = tx["to"].lower(), tx["from"].lower(), len(tx["input"]) // 2 - 1
                 counts["calls"] += 1
-                senders[to][tx["from"].lower()] = None
+                senders[to][sender] = None
                 places[to].add(int(block["number"], 16))
                 seen[to] += 1
                 if size <= MAX_INPUT:
-                    calls[to].append({"caller": tx["from"].lower(), "value": int(tx["value"], 16), "input": tx["input"]})
+                    calls[to].append({"caller": sender, "value": int(tx["value"], 16), "input": tx["input"]})
         called = sorted(senders)
         counts["addresses called"] = len(called)
         say(f"{counts['calls']} calls to {len(called)} addresses, reading their code")
@@ -356,16 +389,18 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         solcs = {str(v) for v in _versions()}
         groups: dict[bytes, Group] = {}
         shapes: dict[bytes, bytes] = {}
-        for a, (address, code) in follow(reader, called, old, now).items():
+        running = follow(reader, called, old, now)
+        for a, (address, code) in running.items():
             counts["with code"] += bool(code)
-            counts["proxies"] += address != a
+            counts["proxies"] += address not in ("", a)
+            counts["proxies changed"] += not address
             version = solc_version(code)
             if not version or version not in solcs or tuple(map(int, version.split("."))) < OLDEST_SOLC:
                 continue
             counts["with a solc version"] += 1
             if code not in shapes:
                 shapes[code] = shape(code)
-            group = groups.setdefault(shapes[code], Group(code))
+            group = groups.setdefault(shapes[code], Group())
             group.members[a] = address
             group.seen[a] = seen[a]
             group.senders |= senders[a]
@@ -373,37 +408,39 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         counts["programs"] = len(groups)
         wanted = [g for g in groups.values() if len(g.senders) >= MIN_USERS and len(g.blocks) >= MIN_BLOCKS]
         say(f"{counts['with a solc version']} contracts with a solc version, {len(groups)} different programs, "
-            f"{len(wanted)} with enough senders and blocks, asking how old the senders are")
+            f"{len(wanted)} with enough senders and blocks, looking for their source")
+
+        counts["programs in use"], counts["their senders"] = len(wanted), sum(len(g.senders) for g in wanted)
+        wanted.sort(key=Group.main)
+        known = []
+        for answer in pool.map(lambda g: has_source(g, midnight), wanted):
+            known.append(answer)
+            if len(known) % 100 == 0:
+                say(f"{len(known)} looked up")
+        unsure = sorted(g.members[g.main()] for g, k in zip(wanted, known) if k is None)
+        if len(unsure) > MAX_UNSURE * len(wanted):
+            raise RuntimeError(f"{len(unsure)} of {len(wanted)} lookups failed, no board can be made now")
+        wanted = [g for g, k in zip(wanted, known) if k is False]
+        counts["unpublished"], counts["senders of unpublished"] = len(wanted), sum(len(g.senders) for g in wanted)
+        say(f"{len(wanted)} unpublished, {len(unsure)} unsure, asking how old the senders are")
 
         people = sorted({s for g in wanted for s in list(g.senders)[:MAX_USERS]})
         nonces = reader.state([("eth_getTransactionCount", [p, old]) for p in people])
         grown = {p for p, nonce in zip(people, nonces) if int(nonce, 16) >= MIN_NONCE}
         counts["senders asked"], counts["senders old enough"] = len(people), len(grown)
+        tasks = []
         for g in wanted:
-            g.users = sum(s in grown for s in list(g.senders)[:MAX_USERS])
-        wanted = [g for g in wanted if g.users >= MIN_USERS]
-        for g in wanted:
-            g.live = len(live_code(g.code))
-            g.worth = round((1 + math.log2(g.users)) * g.live / 1000, 3)
-        wanted.sort(key=lambda g: (-g.worth, g.main()))
-        counts["programs in use"], counts["their users"] = len(wanted), sum(g.users for g in wanted)
-        say(f"{len(wanted)} programs left, looking for their source")
-
-        tasks, unsure = [], []
-        for i, (g, known) in enumerate(zip(wanted, pool.map(lambda g: has_source(g, midnight), wanted)), 1):
-            if i % 100 == 0:
-                say(f"{i} looked up")
-            main = g.main()
-            if known is None:
-                unsure.append(g.members[main])
-            elif not known:
-                tasks.append(Task(g.members[main], main, g.users, g.live, len(g.code), solc_version(g.code), g.worth,
+            users, main = sum(s in grown for s in list(g.senders)[:MAX_USERS]), g.main()
+            if users >= MIN_USERS:
+                address, code = running[main]
+                live = len(live_code(code))
+                tasks.append(Task(address, main, users, live, len(code), solc_version(code),
+                                  round((1 + math.log2(users)) * live / 1000, 3),
                                   pick_calls(calls, main, list(g.members))))
-        if len(unsure) > MAX_UNSURE * len(wanted):
-            raise RuntimeError(f"{len(unsure)} of {len(wanted)} lookups failed, no board can be made now")
-        counts["unpublished"], counts["users of unpublished"] = len(tasks), sum(t.users for t in tasks)
+        tasks.sort(key=lambda t: (-t.worth, t.at))
+        counts["tasks"] = len(tasks)
         board = Board(day.isoformat(), first, tasks[:limit], unsure, dict(counts))
-        say(f"{len(tasks)} unpublished, {len(unsure)} unsure, {len(board.tasks)} on the board, digest {board.digest[:16]}")
+        say(f"{len(tasks)} tasks, {len(board.tasks)} on the board, digest {board.digest[:16]}")
         return board
 
 

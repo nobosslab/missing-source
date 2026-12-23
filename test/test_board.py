@@ -1,0 +1,205 @@
+"""The board on a small invented chain, offline."""
+import json
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import cbor2
+import httpx
+import pytest
+
+from missing import board as B
+
+DAY = date(2026, 3, 5)
+MIDNIGHT = int(datetime(2026, 3, 5, tzinfo=timezone.utc).timestamp())
+FIRST, START = 10_000, 10_000 - 7_150  # 50 slots of the day before stayed empty
+SETUP = dict(blocks=20, days=1)
+
+
+def address(n: int) -> str:
+    return f"0x{n:040x}"
+
+
+def note(solc=(0, 8, 24), source=b"") -> bytes:
+    raw = cbor2.dumps({"ipfs": source, "solc": bytes(solc)})
+    return raw + len(raw).to_bytes(2, "big")
+
+
+def program(kind: int, length: int, immutable: int = 0, **more) -> bytes:
+    """PUSH1 kind, PUSH32 immutable, then `length` times PUSH0 POP."""
+    start = bytes([0x60, kind, 0x7F]) + immutable.to_bytes(32, "big")
+    return start + bytes.fromhex("5f50") * length + b"\0" + note(**more)
+
+
+def slot_reader(slot: str) -> bytes:
+    return bytes.fromhex("7f" + slot[2:] + "545f5f365f845af4") + note()
+
+
+CLONE_OF = B.CLONE[0] + bytes.fromhex(address(0x33)[2:]) + B.CLONE[1]
+OLD = [address(0xA0 + i) for i in range(8)]  # wallets with a past
+NEW = [address(0xF0 + i) for i in range(5)]  # wallets made for the purpose
+OPEN, COPY, PROXY, CLONE, BEACON_PROXY = map(address, (0x11, 0x12, 0x20, 0x21, 0x22))
+
+
+class World:
+    """Answers like a node, like Sourcify and like the mirror."""
+
+    def __init__(self):
+        self.code = {
+            OPEN: program(1, 500, immutable=7), COPY: program(1, 500, immutable=8, source=b"other text"),
+            PROXY: slot_reader(B.IMPLEMENTATION), address(0x31): program(2, 400),
+            CLONE: CLONE_OF, address(0x33): program(3, 300),
+            BEACON_PROXY: bytes.fromhex("5f5f365f845af4") + note(), address(0x34): program(4, 200),
+            address(0x41): program(5, 900), address(0x42): program(6, 900),
+            address(0x43): program(7, 100),
+            address(0x51): program(8, 900), address(0x52): program(9, 900), address(0x53): program(10, 900),
+            address(0x54): program(11, 900), address(0x55): slot_reader(B.IMPLEMENTATION),
+            address(0x56): slot_reader(B.BEACON), address(0x57): program(12, 900, solc=(0, 4, 21)),
+        }
+        self.young = {address(0x51)}
+        self.slots = {(PROXY, B.IMPLEMENTATION): address(0x31), (BEACON_PROXY, B.BEACON): address(0x99),
+                      (address(0x55), B.IMPLEMENTATION): address(0x54), (address(0x56), B.BEACON): address(0x98)}
+        self.verified = {address(0x41): "2025-01-01T00:00:00Z", address(0x43): "2026-03-05T09:00:00Z",
+                         address(0x55): "2025-01-01T00:00:00Z", address(0x56): "2025-01-01T00:00:00Z"}
+        self.mirrored, self.broken = {address(0x42)}, set()
+        self.traffic = {
+            OPEN: OLD[:4], COPY: OLD[3:5], PROXY: OLD[:3], CLONE: OLD[:4], BEACON_PROXY: OLD[:3],
+            address(0x41): OLD, address(0x42): OLD,  # published
+            address(0x43): OLD[:3],  # published, but later that day
+            address(0x51): OLD,  # younger than the sample
+            address(0x52): NEW + OLD[:2],  # called by fresh wallets
+            address(0x55): OLD,  # a proxy that was turned to another contract
+            address(0x56): OLD,  # a proxy whose beacon is built to fail
+            address(0x57): OLD,  # compiler too old
+        }
+        self.burst = B.choose(self.hash(FIRST), START + 1, FIRST, 20)[7]
+        self.finalized, self.requests, self.moody = FIRST + 100, 0, False
+
+    @staticmethod
+    def hash(number: int) -> str:
+        return f"0x{number * 7919:064x}"
+
+    def block(self, tag: str, full: bool) -> dict | None:
+        number = self.finalized if tag == "finalized" else int(tag, 16)
+        moment = MIDNIGHT + 12 * (number - FIRST) + 5 - (600 if number < FIRST - 3000 else 0)
+        sent = [(who, to) for to, people in self.traffic.items() for who in people] if full else []
+        if number == self.burst and full:
+            sent += [(who, address(0x53)) for who in OLD]
+        txs = [{"from": who.upper().replace("X", "x"), "to": to, "value": "0x5", "nonce": "0x1",
+                "input": f"0xaabbcc{i % 2:02x}" + f"{number:064x}"} for i, (who, to) in enumerate(sent)]
+        txs += [{"from": OLD[0], "to": None, "value": "0x0", "input": "0x6000"},
+                {"from": OLD[7], "to": OPEN, "value": "0x1", "input": "0x"}]
+        return {"number": hex(number), "timestamp": hex(moment), "hash": self.hash(number), "transactions": txs}
+
+    def answer(self, method: str, params: list) -> dict:
+        if method == "eth_getBlockByNumber":
+            return {"result": self.block(*params)}
+        at = int(params[-1], 16)
+        assert at in (START, FIRST), "state may only be read at the two fixed blocks"
+        if method == "eth_getCode":
+            code = b"" if params[0] in self.young and at == START else self.code.get(params[0], b"")
+            return {"result": "0x" + code.hex()}
+        if method == "eth_getStorageAt":
+            held = self.slots.get(tuple(params[:2]), "0x0")
+            if params[0] == address(0x55) and at == START:
+                held = address(0x41)
+            return {"result": f"0x{int(held, 16):064x}"}
+        if method == "eth_getTransactionCount":
+            return {"result": "0x9" if params[0] in OLD else "0x4"}
+        if method == "eth_call":
+            if params[0]["to"] == address(0x98):
+                return {"error": {"code": -32000, "message": "invalid opcode: INVALID"}}
+            return {"result": f"0x{0x34:064x}"}
+        raise AssertionError(method)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests += 1
+        url = str(request.url)
+        who = "0x" + url[-40:]
+        if request.method == "GET" and who in self.broken:
+            return httpx.Response(500, text="sorry")
+        if "sourcify" in url:
+            if who in self.verified:
+                return httpx.Response(200, json={"match": "match", "verifiedAt": self.verified[who]})
+            return httpx.Response(404, json={"match": None})
+        if "routescan" in url:
+            return httpx.Response(200, json={"status": "1", "message": "OK", "result": [
+                {"SourceCode": "contract X {}" if who in self.mirrored else ""}]})
+        if self.moody and self.requests % 3 == 0:
+            return httpx.Response(429, json={"id": 0, "error": {"message": "rate limit exceeded"}})
+        calls = json.loads(request.content)
+        rows = [{"id": c["id"], **self.answer(c["method"], c["params"])} for c in calls]
+        return httpx.Response(200, json=rows[::-1])  # a node may answer in any order
+
+
+@pytest.fixture
+def world(monkeypatch):
+    made, clock = World(), [0.0]
+    monkeypatch.setattr(B, "_http", httpx.Client(transport=httpx.MockTransport(made)))
+    monkeypatch.setattr(B, "time", SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
+    monkeypatch.setattr(B.solcx, "get_installable_solc_versions", lambda: ["0.8.24", "0.4.21"])
+    return made
+
+
+def test_only_the_right_contracts_are_open(world):
+    board = B.build_board(DAY, **SETUP)
+    assert board.block == B.Block(FIRST, MIDNIGHT + 5, world.hash(FIRST))
+    assert {(t.address, t.at, t.users) for t in board.tasks} == {
+        (OPEN, OPEN, 5),  # with its copy; the wallet that called both counts once
+        (address(0x31), PROXY, 3), (address(0x33), CLONE, 4), (address(0x34), BEACON_PROXY, 3),
+        (address(0x43), address(0x43), 3)}
+    assert [t.worth for t in board.tasks] == sorted((t.worth for t in board.tasks), reverse=True)
+    top = board.tasks[0]
+    assert (top.address, top.live, top.size, top.solc) == (OPEN, 1003, len(world.code[OPEN]), "0.8.24")
+    assert top.worth == 3.332  # (1 + log2(5)) * 1003 / 1000
+    assert len(top.calls) == 20 and top.calls[0]["caller"] == OLD[0]
+    assert [c["input"][:10] for c in top.calls[:2]] == ["0xaabbcc00", "0xaabbcc01"]
+
+
+def test_two_validators_get_the_same_board(world):
+    one = B.build_board(DAY, **SETUP)
+    world.moody, world.finalized = True, FIRST + 5000
+    other = B.build_board(DAY, rpc_url="https://my-own-node.example", **SETUP)
+    assert one.digest == other.digest
+
+
+def test_a_failed_lookup_is_not_unpublished(world, monkeypatch):
+    world.broken = {address(0x33)}
+    with pytest.raises(RuntimeError, match="lookups failed"):
+        B.build_board(DAY, **SETUP)
+    monkeypatch.setattr(B, "MAX_UNSURE", 0.5)
+    board = B.build_board(DAY, **SETUP)
+    assert board.unsure == [address(0x33)] and address(0x33) not in {t.address for t in board.tasks}
+
+
+def test_the_day_must_be_final(world):
+    world.finalized = FIRST - 1
+    with pytest.raises(RuntimeError, match="not final yet"):
+        B.build_board(DAY, **SETUP)
+
+
+def test_limit_save_and_load(world, tmp_path):
+    board = B.build_board(DAY, limit=2, **SETUP)
+    assert len(board.tasks) == 2
+    board.save(tmp_path / "board.json")
+    assert B.Board.load(tmp_path / "board.json") == board
+    text = (tmp_path / "board.json").read_text()
+    (tmp_path / "board.json").write_text(text.replace('"users": 5', '"users": 6'))
+    with pytest.raises(ValueError, match="digest"):
+        B.Board.load(tmp_path / "board.json")
+
+
+def test_choose_spreads_the_blocks():
+    picked = B.choose("0xabc", 1000, 2000, 10)
+    assert [n // 100 for n in picked] == list(range(10, 20))
+    assert picked == B.choose("0xabc", 1000, 2000, 10) != B.choose("0xabd", 1000, 2000, 10)
+    assert B.choose("0xabc", 5, 8, 10) == [5, 6, 7]
+
+
+def test_calls_show_every_function_first():
+    def call(data, caller="0x1"):
+        return {"caller": caller, "value": 0, "input": data}
+    calls = {"a": [call("0x11111111"), call("0x11111111", "0x2"), call("0x1111111122"), call("0x22222222")],
+             "b": [call("0x33333333")]}
+    assert [c["input"] for c in B.pick_calls(calls, "a", ["a", "b"])] == [
+        "0x11111111", "0x22222222", "0x33333333", "0x1111111122"]

@@ -56,6 +56,7 @@ def test_a_miner_cannot_send_validators_into_their_own_network(base):
 def test_a_list_belongs_to_its_miner():
     answers = [{"address": "0x" + "Ab" * 20, "sources": {}}]
     raw = wire.make_list("me", answers)
-    assert wire.read_list(raw, "me") == [("0x" + "ab" * 20, wire.digest(wire.pack(answers[0])))]
+    assert wire.read_list(raw, "me") == ([("0x" + "ab" * 20, wire.digest(wire.pack(answers[0])))], None)
+    assert wire.read_list(wire.make_list("me", [], (7, "cd" * 32)), "me") == ([], (7, "cd" * 32))
     with pytest.raises(ValueError):
         wire.read_list(raw, "you")

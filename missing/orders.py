@@ -10,6 +10,7 @@ import re
 import bittensor as bt
 
 from .ledger import FLOOR
+from .wire import raw_block
 
 MINERS_WEEK = 0.41 * 7200 * 7  # alpha paid to miners in a week at the default split
 RETURN = 0.5  # an order comes back to miners at half its cost at most, so ordering from yourself loses money
@@ -24,18 +25,12 @@ def wish(contract: str) -> str:
     return f"ms1:want:{contract.lower()}"
 
 
-async def _extrinsics(chain, number: int) -> list[bytes]:
-    node = chain._substrate.raw  # the SDK has no public way to get a block's plain bytes; its version is pinned
-    block = await node.rpc_request("chain_getBlock", [await node.rpc_request("chain_getBlockHash", [number])])
-    return [bytes.fromhex(text[2:]) for text in block["block"]["extrinsics"]]
-
-
 async def read(chain, netuid: int, first: int, last: int):
     """Every burn on this subnet in these blocks that names a contract. The wish is looked for in the plain
     bytes of the block, which every node keeps; the amount is then read from that block's events."""
     for start in range(first, last + 1, 20):
         numbers = range(start, min(start + 20, last + 1))
-        for number, texts in zip(numbers, await asyncio.gather(*(_extrinsics(chain, n) for n in numbers))):
+        for number, (_, texts) in zip(numbers, await asyncio.gather(*(raw_block(chain, n) for n in numbers))):
             wishes = {i: found[1].decode() for i, text in enumerate(texts) if (found := _WISH.search(text))}
             if not wishes:
                 continue

@@ -1,0 +1,31 @@
+{
+ "address": "0xdfa8ead9129d2053f307e9370570a33118619ea0",
+ "title": "A swap front for Klik",
+ "what": "Passes trades on to Uniswap, for tokens launched on Klik.",
+ "know": "The owner can take only what is stuck in it; there is no way in it to take users’ money. Its function klik() buys whichever token was launched last, whatever token you name.",
+ "mark": {
+  "file": "Main.sol",
+  "text": "require(msg.sender == owner);",
+  "why": "The only power of the owner: take out what was left in the contract. Nothing here reaches into a user’s wallet."
+ },
+ "try": {
+  "say": "Take out the owner check",
+  "from": "require(msg.sender == owner);",
+  "to": "// no check"
+ },
+ "answer": {
+  "address": "0xdfa8ead9129d2053f307e9370570a33118619ea0",
+  "compiler": "0.8.25",
+  "contract": "Main.sol:SwapHelper",
+  "sources": {
+   "Main.sol": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.25;\n\ninterface IERC20 {\n    function balanceOf(address account) external view returns (uint256);\n    function transfer(address to, uint256 amount) external returns (bool);\n    function transferFrom(address from, address to, uint256 amount) external returns (bool);\n    function approve(address spender, uint256 amount) external returns (bool);\n}\n\ninterface IWETH is IERC20 {\n    function withdraw(uint256 amount) external;\n}\n\n/// The Uniswap V3 SwapRouter (the first one, whose params carry a deadline).\ninterface ISwapRouter {\n    struct ExactInputSingleParams {\n        address tokenIn;\n        address tokenOut;\n        uint24 fee;\n        address recipient;\n        uint256 deadline;\n        uint256 amountIn;\n        uint256 amountOutMinimum;\n        uint160 sqrtPriceLimitX96;\n    }\n\n    function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256 amountOut);\n}\n\n/// The Klik launchpad factory, which keeps a list of every token it has deployed.\ninterface IKlikFactory {\n    function tokenCount() external view returns (uint256);\n    function deployedTokens(uint256 index)\n        external\n        view\n        returns (\n            address token,\n            string memory name,\n            string memory symbol,\n            address deployer,\n            uint256 time,\n            string memory metadata,\n            uint256 marketCapInETH\n        );\n}\n\n/// @title Swap front for tokens launched on Klik\n/// @notice Forwards single-pool swaps to the Uniswap V3 router. Buys are paid in ETH; sells are paid out in ETH.\n/// @dev Nothing is meant to stay here between calls. Whatever does stay can be taken: ETH and WETH by the next\n///      seller (exactInputSingle pays out the whole balance), anything by the owner (withdrawStuckTokens).\ncontract SwapHelper {\n    address owner;\n    ISwapRouter router;\n    IKlikFactory factory;\n    IWETH weth;\n\n    constructor(ISwapRouter _router, IKlikFactory _factory, IWETH _weth) {\n        owner = msg.sender;\n        router = _router;\n        factory = _factory;\n        weth = _weth;\n    }\n\n    receive() external payable {}\n\n    /// @notice Buys the token deployed last on Klik, whatever it is at the time the transaction runs.\n    /// @dev DANGER: params.tokenOut is ignored. If someone launches another token first, the caller buys that one.\n    function klik(ISwapRouter.ExactInputSingleParams calldata params) external payable {\n        (address newestToken,,,,,,) = factory.deployedTokens(factory.tokenCount() - 1);\n        router.exactInputSingle{value: msg.value}(\n            ISwapRouter.ExactInputSingleParams({\n                tokenIn: params.tokenIn,\n                tokenOut: newestToken,\n                fee: params.fee,\n                recipient: params.recipient,\n                deadline: params.deadline,\n                amountIn: params.amountIn,\n                amountOutMinimum: params.amountOutMinimum,\n                sqrtPriceLimitX96: params.sqrtPriceLimitX96\n            })\n        );\n    }\n\n    /// @notice Same call as on the Uniswap router. With tokenOut == WETH the caller's tokens are pulled in, sold,\n    ///         and the proceeds are sent to params.recipient as ETH; otherwise msg.value pays for the buy.\n    function exactInputSingle(ISwapRouter.ExactInputSingleParams calldata params) external payable {\n        address recipient = params.recipient;\n\n        if (params.tokenOut == address(weth)) {\n            // The caller must have approved this contract for tokenIn.\n            IERC20(params.tokenIn).transferFrom(msg.sender, address(this), params.amountIn);\n            IERC20(params.tokenIn).approve(address(router), params.amountIn);\n            // Receive the WETH here so that it can be unwrapped.\n            recipient = address(this);\n        }\n\n        router.exactInputSingle{value: msg.value}(\n            ISwapRouter.ExactInputSingleParams({\n                tokenIn: params.tokenIn,\n                tokenOut: params.tokenOut,\n                fee: params.fee,\n                recipient: recipient,\n                deadline: params.deadline,\n                amountIn: params.amountIn,\n                amountOutMinimum: params.amountOutMinimum,\n                sqrtPriceLimitX96: params.sqrtPriceLimitX96\n            })\n        );\n\n        if (params.tokenOut == address(weth)) {\n            // Pays out everything held here, not only the proceeds of this swap.\n            weth.withdraw(weth.balanceOf(address(this)));\n            payable(params.recipient).transfer(address(this).balance);\n        }\n    }\n\n    /// @notice Lets the owner take all ETH (token == 0) or all of one token held by this contract.\n    function withdrawStuckTokens(address token) external {\n        require(msg.sender == owner);\n        if (token == address(0)) {\n            payable(msg.sender).transfer(address(this).balance);\n        } else {\n            IERC20(token).transfer(msg.sender, IERC20(token).balanceOf(address(this)));\n        }\n    }\n}\n"
+  },
+  "settings": {
+   "optimizer": {
+    "enabled": true,
+    "runs": 200
+   },
+   "evmVersion": "cancun"
+  }
+ }
+}

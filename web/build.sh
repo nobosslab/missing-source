@@ -1,0 +1,8 @@
+#!/bin/sh
+# Builds the page into ../dist. Needs node 22. Another esbuild: ESBUILD=path/to/esbuild sh web/build.sh
+set -e
+cd "$(dirname "$0")"
+rm -rf ../dist && mkdir ../dist
+node prepare.mjs
+${ESBUILD:-npx --yes esbuild@0.25} app.js --bundle --minify --format=esm --target=es2022 --outfile=../dist/app.js --log-level=warning
+cp -R style.css fonts faces paper found ../dist/

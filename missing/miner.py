@@ -60,10 +60,12 @@ class Miner:
     async def hand_in(self, chain) -> str | None:
         """First the digest, and the files only when its block is final."""
         answers = self._listed()
-        listing = wire.make_list(self.hotkey, answers)
-        note = wire.Note(wire.digest(listing), self.base)
-        if not answers or (self.public / f"{note.digest}.json").exists():
+        last = self.folder / "last.json"  # block and digest of the previous promise
+        before = json.loads(last.read_text()) if last.exists() else {"block": 0, "digest": None, "answers": 0}
+        if len(answers) <= before["answers"]:
             return None
+        listing = wire.make_list(self.hotkey, answers, (before["block"], before["digest"]) if before["block"] else None)
+        note = wire.Note(wire.digest(listing), self.base)
         result = await chain.execute(bt.SetChannelCommitment(netuid=self.netuid, data=note.text(), **wire.CHANNEL), self.wallet)
         if not result.success:
             raise RuntimeError(f"the commitment was refused: {result.message}")
@@ -72,6 +74,7 @@ class Miner:
             await asyncio.sleep(1)
         for raw in [*map(wire.pack, answers), listing]:
             (self.public / f"{wire.digest(raw)}.json").write_bytes(raw)
+        last.write_text(json.dumps({"block": promised, "digest": note.digest, "answers": len(answers)}))
         self.say(f"block {promised}: promised {len(answers)} answers as {note.digest[:12]}, now published")
         return note.digest
 

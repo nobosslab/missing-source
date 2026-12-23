@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import httpx
+from bittensor.keyfiles import Keypair
 
 CHANNEL = dict(mechid=0, channel=0)
 MAX_FILE = 2_000_000
@@ -48,20 +49,40 @@ def digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def make_list(hotkey: str, answers: list[dict]) -> bytes:
-    """The hotkey is inside, so nobody can point at another miner's list and call it theirs."""
-    return pack({"hotkey": hotkey, "answers": [{"address": a["address"].lower(), "sha256": digest(pack(a))} for a in answers]})
+def make_list(hotkey: str, answers: list[dict], before: tuple[int, str] | None = None) -> bytes:
+    """The hotkey is inside, so nobody can point at another miner's list and call it theirs. `before` is the
+    block and the digest of the miner's previous list: with it the date of every answer can be proved later."""
+    return pack({"hotkey": hotkey, "before": list(before) if before else None,
+                 "answers": [{"address": a["address"].lower(), "sha256": digest(pack(a))} for a in answers]})
 
 
-def read_list(raw: bytes, hotkey: str) -> list[tuple[str, str]]:
+def read_list(raw: bytes, hotkey: str) -> tuple[list[tuple[str, str]], tuple[int, str] | None]:
     listed = json.loads(raw)
     if not isinstance(listed, dict) or listed.get("hotkey") != hotkey or not isinstance(listed.get("answers"), list):
         raise ValueError("not this miner's list")
     rows = []
     for row in listed["answers"][:MAX_LIST]:
-        if re.fullmatch(r"0x[0-9a-f]{40}", str(row.get("address"))) and re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256"))):
+        if isinstance(row, dict) and re.fullmatch(r"0x[0-9a-f]{40}", str(row.get("address"))) \
+                and re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256"))):
             rows.append((row["address"], row["sha256"]))
-    return rows
+    match listed.get("before"):
+        case [int(block), str(name)] if block > 0 and re.fullmatch(r"[0-9a-f]{64}", name):
+            return rows, (block, name)
+    return rows, None
+
+
+async def raw_block(chain, number: int) -> tuple[str, list[bytes]]:
+    """Hash and plain transactions of a block. Every node keeps them, also when it dropped the old state."""
+    node = chain._substrate.raw  # the SDK has no public way to these bytes; its version is pinned
+    name = await node.rpc_request("chain_getBlockHash", [number])
+    block = await node.rpc_request("chain_getBlock", [name])
+    return name, [bytes.fromhex(text[2:]) for text in block["block"]["extrinsics"]]
+
+
+def promised_in(transactions: list[bytes], hotkey: str, name: str) -> bool:
+    """Did this hotkey's promise of this list stand in the block?"""
+    key = Keypair(ss58_address=hotkey).public_key
+    return any(b"ms1:" + name.encode() + b":" in text and key in text for text in transactions)
 
 
 def fetch(base: str, name: str, *, local: bool = False) -> bytes:

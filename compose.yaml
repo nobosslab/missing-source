@@ -1,0 +1,19 @@
+services:
+  validator:
+    build: .
+    platform: linux/amd64  # older compilers exist for this one only
+    environment: {HOME: /data}
+    command: ["missing.validator", "--netuid", "${NETUID}", "--network", "${NETWORK:-test}", "--wallet", "${WALLET}", "--wallet-path", "/wallets", "--data", "/data"]
+    volumes:
+      - ${WALLETS:-~/.bittensor/wallets}:/wallets:ro
+      - data:/data
+    # The compiler gets sources from strangers: no rights, no writing outside /data, limited memory.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 6g
+    pids_limit: 256
+    restart: unless-stopped
+volumes:
+  data:

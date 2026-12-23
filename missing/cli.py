@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import kit
@@ -146,6 +147,18 @@ def name(args) -> None:
     print(f"{signature}  {function_id(signature)}")
 
 
+def board(args) -> None:
+    from .board import Board, build_board  # slow to load, and only needed here
+
+    if not args.out.exists() or args.day:
+        build_board(args.day or datetime.now(timezone.utc).date()).save(args.out)
+    made = Board.load(args.out)
+    print(f"{made.day}: {len(made.tasks)} open contracts, {args.out}")
+    for task in made.tasks:
+        behind = f"  behind {task.at}" if task.at.lower() != task.address.lower() else ""
+        print(f"{task.worth:8.2f}  {task.address}  {task.users:4} users  {task.live:6} instructions  solc {task.solc}{behind}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="missing", description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/code"))
@@ -169,6 +182,10 @@ def main() -> None:
     three.add_argument("--stem", default="unknown", help="what the name begins with")
     three.add_argument("--threads", type=int, help="at most half of the cores are used")
     three.set_defaults(run=name)
+    four = todo.add_parser("board", help="the open contracts of a day, best paid first (takes some minutes)")
+    four.add_argument("--day", type=date.fromisoformat, default=None, help="YYYY-MM-DD, today when left out")
+    four.add_argument("--out", type=Path, default=Path("board.json"))
+    four.set_defaults(run=board)
     for each in (one, two):
         each.add_argument("--offline", action="store_true", help="use only names and code already fetched")
     args = parser.parse_args()

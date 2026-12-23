@@ -1,6 +1,7 @@
 """The validator's round against a pretended chain: real answers, real files, no network."""
 import asyncio
 import json
+import shutil
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +27,7 @@ class Chain:
     """Just what the validator asks for."""
 
     def __init__(self):
-        self.now, self.notes = 1000, {}
+        self.now, self.notes, self.last, self.promised = 1000, {}, {}, set()
         self.identity, self.subnets = self, self
 
     async def finalized_block(self):
@@ -39,11 +40,10 @@ class Chain:
     async def channel_commitment(self, netuid, hotkey_ss58, block, mechid, channel):
         return self.notes.get(hotkey_ss58)
 
-    async def block_info(self, number):
-        return Thing(hash=f"hash of {number}")
-
-    def promise(self, miner, folder, url, answers):
-        listing = wire.make_list(miner, answers)
+    def promise(self, miner, folder, url, answers, before=None):
+        listing = wire.make_list(miner, answers, before or self.last.get(miner))
+        self.last[miner] = (self.now, wire.digest(listing))
+        self.promised.add((self.now, miner, wire.digest(listing)))
         self.notes[miner] = Thing(data=wire.Note(wire.digest(listing), url).text(), block=self.now)
         return [listing, *map(wire.pack, answers)]
 
@@ -70,7 +70,12 @@ def world(tmp_path, monkeypatch):
             if first <= wish["block"] <= last:
                 yield wish
 
+    async def raw_block(chain, number):
+        return f"hash of {number}", [p for p in chain.promised if p[0] == number]
+
     monkeypatch.setattr(orders, "read", read)
+    monkeypatch.setattr(wire, "raw_block", raw_block)
+    monkeypatch.setattr(wire, "promised_in", lambda found, hotkey, name: any(p[1:] == (hotkey, name) for p in found))
     monkeypatch.setattr("missing.validator.rpc", lambda *_, **__: None)  # no state: only exact answers count here
     chain, board = Chain(), Board("test", Block(1, 1, "0x"), tasks)
 
@@ -78,12 +83,12 @@ def world(tmp_path, monkeypatch):
         for raw in parts:
             (files / f"{wire.digest(raw)}.json").write_bytes(raw)
 
-    def look(blocks=SEED_DELAY + 1):
+    def look(blocks=SEED_DELAY + 1, books=books):
         chain.now += blocks
         validator = Validator(2, "", None, books, local=True, board=board, say=lambda _: None)  # as after a restart
         return asyncio.run(validator.round(chain)), validator.books
 
-    yield Thing(chain=chain, publish=publish, look=look, url=f"http://127.0.0.1:{server.server_port}", files=files, wishes=wishes)
+    yield Thing(chain=chain, publish=publish, look=look, url=f"http://127.0.0.1:{server.server_port}", files=files, wishes=wishes, books=books)
     server.shutdown()
 
 
@@ -104,6 +109,29 @@ def test_a_promise_without_files_holds_no_place(world):
     world.publish(late)
     weights, _ = world.look()
     assert 1 not in weights and weights[2] == 30 / FLOOR
+
+
+def late_validator(world, tmp_path):
+    fresh = tmp_path / "late"
+    shutil.copytree(world.books / "code", fresh / "code")
+    return world.look(books=fresh)[0]
+
+
+def test_a_validator_who_starts_late_comes_to_the_same_result(world, tmp_path):
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("truebit"), answer("klik-router")]))
+    world.chain.now += 5
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit"), answer("fake-usdc")]))
+    assert world.look()[0] == late_validator(world, tmp_path) == {0: 1 - 50 / FLOOR, 1: 35 / FLOOR, 2: 15 / FLOOR}
+
+
+def test_an_invented_earlier_date_counts_for_nothing(world):
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    world.chain.now += 5
+    old = wire.make_list("boris", [answer("truebit")])  # never promised on chain
+    world.publish([old, *world.chain.promise("boris", world.files, world.url, [answer("truebit")], (900, wire.digest(old)))])
+    assert world.look()[0] == {0: 1 - 30 / FLOOR, 1: 30 / FLOOR}
 
 
 def test_nothing_is_judged_before_its_questions_exist(world):
