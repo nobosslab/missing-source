@@ -474,9 +474,18 @@ def test_a_contract_closes_with_its_last_board(world, tmp_path):
 
 
 def test_the_same_program_at_another_address_is_not_open_twice(world):
+    """The boards before December 26 do not name the program. Two programs were on those of the 23rd and the 24th at two
+    addresses each, so a copy of a published answer would have been paid in full at the other one."""
+    from missing.board import shape
+
+    code = {"0xa": "6001", "0xb": "6001", "0xc": "6002", "0xd": "6003", "0xe": "6001", "0xf": "6002"}
+    for address, text in code.items():
+        (world.books / "code" / f"{address}.hex").write_text(text)
+    named = lambda address: shape(bytes.fromhex(code[address])).hex()[:16]
     board = lambda day, *found: Board(day, Block(1, 1, "0x"), [Task(a, a, 3, 100, 100, "0.8.24", 5.0, program=p) for a, p in found])
     it = Validator(2, "", None, world.books, local=True, say=lambda _: None)
-    it.boards = lambda: [board("1", ("0xa", "same"), ("0xc", None)), board("2", ("0xb", "same"), ("0xd", None), ("0xa", "same"))]
+    it.boards = lambda: [board("1", ("0xa", None), ("0xc", None)), board("2", ("0xb", None), ("0xd", None), ("0xa", None)),
+                         board("3", ("0xe", named("0xe")), ("0xf", named("0xf")), ("0xd", named("0xd")))]
     it.open_tasks()
     assert sorted(it.tasks) == ["0xa", "0xc", "0xd"]
 

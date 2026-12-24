@@ -31,7 +31,7 @@ from eth_utils import to_checksum_address
 
 from . import orders, wire
 from .behaviour import Call
-from .board import Block, Board, NothingToSolve, Task, build_board, look_up
+from .board import Block, Board, NothingToSolve, Task, build_board, look_up, shape
 from .chain import code_at, old
 from .ledger import Entry, Ledger, Payment, points
 from .score import BEHAVIOUR, OTHER, Verdict, judge, judge_apart
@@ -103,6 +103,7 @@ class Validator:
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
         self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
         self.maker, self.making = ThreadPoolExecutor(1), None  # boards that are missing, being made
+        self.programs: dict[str, str] = {}  # address -> its program, for boards that do not name it
         self.now, self.hurry = 0, False
         # Only on the main network the coin has a price that means anything (fees.py).
         self.coin_price = partial(orders.coin_price, network, netuid) if network == "finney" else None
@@ -143,7 +144,7 @@ class Validator:
         for board in self.boards():
             for task in board.tasks:
                 contract = task.address.lower()
-                if contract in tasks or task.program and programs.setdefault(task.program, contract) != contract:
+                if contract in tasks or programs.setdefault(self.program(task, board.block), contract) != contract:
                     continue  # the same program is open already
                 tasks[contract] = task, board.block, 0
         for order in self.fresh_orders():
@@ -158,6 +159,12 @@ class Validator:
         self.tasks = {contract: task for contract, task in self.tasks.items() if contract in waits} | tasks
         for contract, (task, *_) in tasks.items():
             self.books.ledger.worth[contract] = task.worth + sum(points(o["alpha"]) for o in self.fresh_orders() if self.meant(o) == contract)
+
+    def program(self, task: Task, block: Block) -> str:
+        """Equal code has an equal one. The boards before December 26 do not say it, so there it comes from the code."""
+        if not task.program and task.address not in self.programs:
+            self.programs[task.address] = shape(self.code(task.address, block.number)).hex()[:16]
+        return task.program or self.programs[task.address]
 
     def fresh_orders(self) -> list[dict]:
         return [order for order in self.books.orders if order["block"] > self.now - OPEN_DAYS * DAY]
