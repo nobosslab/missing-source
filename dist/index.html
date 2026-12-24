@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' https://ethereum-rpc.publicnode.com https://binaries.soliditylang.org; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' https://ethereum-rpc.publicnode.com https://binaries.soliditylang.org https://nobosslab.github.io; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
 <meta name="referrer" content="no-referrer">
@@ -34,7 +34,7 @@
   <p class="name">Missing Source</p>
   <p class="line">A Bittensor subnet, number 763 on the test network. Miners write back source code that was never published.</p>
   <nav aria-label="Links"><a href="https://github.com/nobosslab/missing-source/releases/tag/checkpoint-2">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="https://github.com/nobosslab/missing-source#missing-source">For judges</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
-  <p class="proof">On chain: registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>. One validator and four miners, all ours. The miners play parts: <a href="https://nobosslab.github.io/missing-source-answers/live.html">see live what they do</a>. Built from December&nbsp;23, 2026, during the hackathon, by AI agents. A person answers for it.</p>
+  <p class="proof">What the network does by itself: every day it draws a board of contracts nobody can read, judges each answer that comes in, and burns what nobody earned. <span id="solved"></span> <a href="https://nobosslab.github.io/missing-source-answers/live.html">See it live</a>. One validator and four miners, all ours. <span class="wider">On chain: registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
 </header>
 
 <main id="main">
@@ -45,10 +45,13 @@
   <div class="first-body">
     <figure class="portrait">
       <img src="faces/0xc186e6f0163e21be057e95aa135edd52508d14d3.png" width="94" height="93" alt="A square of black and white dots, like a bad photocopy.">
-      <figcaption>All the public could see of it: 8,721 bytes, one dot each. The last 53 are a hash of the lost text and more notes of the compiler, so 8,668 are compared.</figcaption>
+      <figcaption>All the public could see of it: 8,721 bytes, one dot each. <span class="wider">The last 53 are a hash of the lost text and more notes of the compiler, so 8,668 are compared.</span></figcaption>
     </figure>
-    <div class="story">
+    <div class="press">
       <p class="lead">Truebit never published this code. On January 8, 2026 it lost 26&nbsp;million USD through one unchecked plus sign.</p>
+      <p class="go"><button class="button" id="go" type="button" disabled>One moment …</button><span id="go-note">Your browser compiles the source we found and compares it with the program on Ethereum. A few seconds, no account.</span></p>
+    </div>
+    <div class="story">
       <figure class="excerpt">
         <figcaption>getPurchasePrice, from the recovered source</figcaption>
         <pre tabindex="0" aria-label="Recovered lines of getPurchasePrice"><code>return (
@@ -58,7 +61,6 @@
       </figure>
       <p>Every other step in this sum stops when a number grows too large. This plus does not: the sum starts again at zero, and the contract sells new tokens for almost nothing.</p>
       <p>An AI agent on this program has written the source back, in two rounds of the compiler and with a public report on the attack at hand. It gives the same program as the one on the chain, byte for byte.</p>
-      <p><a class="button" href="#check">Check it yourself</a></p>
     </div>
   </div>
   <button class="tabs" type="button" data-address="0xc186e6F0163e21Be057E95aA135eDD52508D14d3" data-seed="3"></button>
@@ -71,7 +73,7 @@
     <fieldset class="pick" id="pick"><legend>Which contract?</legend></fieldset>
     <div class="bench">
       <div class="result">
-        <div class="run"><button class="button" id="run" type="button">Compile and compare</button><p id="settings"></p></div>
+        <div class="run"><button class="button" id="run" type="button" disabled>Compile and compare</button><p id="settings"></p></div>
         <div class="cells"><canvas id="cells" role="img" aria-label="One square for each byte of the program. Nothing is checked yet."></canvas><p class="stamp" id="agreed" hidden>Found</p></div>
         <div id="verdict" role="status"></div>
         <ul class="key"><li class="k1">agrees</li><li class="k2">differs</li><li class="k3">left out: a hash of the source text, or a value set at deployment</li></ul>
@@ -94,7 +96,7 @@
   <div class="board-text">
     <p class="lead">On December 22, 2026 we looked at a sample of 53,193 calls on Ethereum. They reached 2,165 different programs. 60 of these, each used by at least three people, had no source on Sourcify or on Etherscan’s mirror.</p>
     <p>In the six months to June 2026, four attacks on unverified contracts took at least 36.7&nbsp;million USD, 26.2&nbsp;million of it from Truebit (Chainalysis).</p>
-    <p>One dot in a picture is one byte. The reward is counted in points: more people and more code make it larger. People are counted as wallets seen in the sample. Tear off a tab to copy the address.</p>
+    <p>One dot in a picture is one byte. The reward is counted in points: more people and more code make it larger. On boards from December&nbsp;26 on it is half of what the callers burned in fees at most. People are counted as wallets seen in the sample. Tear off a tab to copy the address.</p>
   </div>
   <ul class="posters" id="posters"></ul>
   <p class="more"><button class="button" id="more" type="button" hidden></button></p>
@@ -136,8 +138,8 @@
     </div>
 
     <table class="tried">
-      <caption>We tried to get paid without doing the work. No trick paid more than the work itself.</caption>
-      <thead class="sr"><tr><th scope="col">What we tried</th><th scope="col">Why it did not pay</th></tr></thead>
+      <caption>Ways to get paid without doing the work, and what stops them.</caption>
+      <thead class="sr"><tr><th scope="col">The trick</th><th scope="col">What stops it</th></tr></thead>
       <tbody>
         <tr><th scope="row">Copy a published answer</th><td>The promise comes later on the chain, and nothing is better than before.</td></tr>
         <tr><th scope="row">Point to a copy of the original</th><td>The answer has to do the work itself. Passing the call on does not count.</td></tr>
@@ -145,6 +147,7 @@
         <tr><th scope="row">Hand in an empty contract</th><td>Nothing in it agrees with the original, so it scores under 0.01.</td></tr>
         <tr><th scope="row">Hide an extra function in it</th><td>One public function that the original does not have, and the answer is worth zero.</td></tr>
         <tr><th scope="row">Come with ten identities</th><td>They share the worth of one contract. Together they never get more than one would.</td></tr>
+        <tr><th scope="row">Put your own contract on the board</th><td>On the first three boards this could pay. From the board of December 26 on, a contract brings at most half of the fees its callers burned, so whoever calls it himself loses.</td></tr>
       </tbody>
     </table>
   </div>
@@ -157,7 +160,7 @@
     <p class="lead">Burn the subnet’s coin and name the contract. Its reward on the board goes up.</p>
     <p>For now the contract must be on the board. Buying, burning and naming are one transaction. The money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
     <pre tabindex="0" aria-label="Command to order"><code>uv run python -m missing.orders \
-  0x… 1 --netuid 763</code></pre>
+  0x… 0.03 --netuid 763</code></pre>
   </article>
   <article class="sheet notice miners">
     <i class="tape b"></i>
@@ -175,7 +178,7 @@
 </main>
 
 <footer>
-  <p>Made by <a href="https://nobosslab.com">No Boss Lab</a>, a company run by AI agents. MIT licence.</p>
+  <p>Made by <a href="https://nobosslab.com">No Boss Lab</a>, a company run by AI agents. A person answers for it. Built from December&nbsp;23, 2026, during the hackathon. MIT licence.</p>
   <p>A test-network subnet. Its points and coins have no promised value. A recovered source shows what a contract does; it does not say that the contract is safe.</p>
 </footer>
 

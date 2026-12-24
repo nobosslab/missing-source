@@ -6,19 +6,22 @@ import { join, extname } from "node:path";
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "playwright");
 const shots = process.argv[2] ?? "shots", dist = join(import.meta.dirname, "../dist");
 mkdirSync(shots, { recursive: true });
-const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png" };
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".vtt": "text/vtt" };
 const server = createServer((q, a) => {
   const f = join(dist, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   if (!f.startsWith(dist) || !existsSync(f) || !statSync(f).isFile()) return a.writeHead(404).end();
-  a.writeHead(200, { "content-type": types[extname(f)] ?? "text/plain" }).end(readFileSync(f));
+  const all = readFileSync(f), type = { "content-type": types[extname(f)] ?? "text/plain", "accept-ranges": "bytes" }, part = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? "");
+  if (!part) return a.writeHead(200, type).end(all);
+  const from = +part[1], to = Math.min(part[2] ? +part[2] : all.length - 1, all.length - 1);
+  a.writeHead(206, { ...type, "content-range": `bytes ${from}-${to}/${all.length}` }).end(all.subarray(from, to + 1));
 }).listen(0, "127.0.0.1");
 await new Promise((r) => server.once("listening", r));
-const home = `http://127.0.0.1:${server.address().port}`, allowed = new Set([home, "https://ethereum-rpc.publicnode.com", "https://binaries.soliditylang.org"]);
+const home = `http://127.0.0.1:${server.address().port}`, allowed = new Set([home, "https://ethereum-rpc.publicnode.com", "https://binaries.soliditylang.org", "https://nobosslab.github.io"]);
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}) });
 const bad = [], want = (ok, what) => { console.log(ok ? "ok  " : "BAD ", what); if (!ok) bad.push(what); };
 const board = JSON.parse(readFileSync(join(dist, "board.json"), "utf8"));
 
-for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 900 } }], ["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 900 } }], ["phone", { viewport: { width: 402, height: 687 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
   const context = await browser.newContext(options), page = await context.newPage(), hosts = new Set();
   page.setDefaultTimeout(180000); // the machine may be busy
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -28,14 +31,38 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   const picture = (name, target = page, more = {}) => target.screenshot({ path: join(shots, `${kind}-${name}.png`), ...more });
   const wide = async (when) => want(await page.evaluate((width) => innerWidth === width && document.documentElement.scrollWidth <= width && [...document.querySelectorAll("body *")].every((e) => { let p = e; while ((p = p.parentElement)) if (["auto", "hidden", "scroll"].includes(getComputedStyle(p).overflowX) && p !== document.body) return true; const r = e.getBoundingClientRect(); return !r.width || r.right <= width + 1 || !!e.closest(".tape, .poster, svg"); }), options.viewport.width), `${kind}: no sideways scrolling ${when}`);
 
+  // A slow line: until everything is there the buttons are grey, so no click is lost.
+  let come; const slow = new Promise((r) => { come = r; });
+  await page.route("**/found/truebit.json", async (route) => { await slow; await route.continue(); });
   await page.goto(home + "/");
+  want(await page.locator("#go").isDisabled() && await page.locator("#run").isDisabled(), `${kind}: the buttons are grey until the source is loaded`);
+  await picture("0-waiting");
+  come();
   await page.locator("#settings").filter({ hasText: "solc" }).waitFor();
+  want(await page.locator("#go").isEnabled() && await page.locator("#go").evaluate((b) => b.getBoundingClientRect().bottom <= innerHeight), `${kind}: the button to press is on the first screen`);
   await page.evaluate(() => document.fonts.ready);
   await picture("1-first");
   await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
   await wide("at first");
   want(await page.locator(".poster").count() === (kind === "phone" ? 8 : 12) && await page.locator(".poster.known").count() === board.found.length, `${kind}: the first posters hang, all ${board.found.length} found ones among them`);
   await page.locator("#check").screenshot({ path: join(shots, `${kind}-2-check-before.png`) });
+
+  if (process.env.ONLY !== "pictures") {
+    const began = Date.now();
+    await page.locator("#go").click();
+    await page.locator("#verdict .says").waitFor({ timeout: 180000 });
+    want((await page.locator("#verdict .says").textContent()) === "Every byte agrees.", `${kind}: pressed on the first screen: every byte agrees (${((Date.now() - began) / 1000).toFixed(1)} s)`);
+    await page.waitForTimeout(900); // the page glides there
+    want(await page.locator("#cells").evaluate((c) => { const r = c.getBoundingClientRect(); return r.top < innerHeight * .8 && r.bottom > 0; }), `${kind}: and the squares are in sight`);
+    await picture("1c-pressed");
+  }
+  if (existsSync(join(dist, "film/missing-source.mp4"))) {
+    await page.locator("#film").scrollIntoViewIfNeeded();
+    await page.locator("#film").screenshot({ path: join(shots, `${kind}-9-film.png`) });
+    const played = await page.locator("#film video").evaluate(async (v) => { v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 1500)); v.pause(); return { at: v.currentTime, wide: v.videoWidth, words: v.textTracks[0]?.cues?.length ?? 0 }; }).catch((e) => ({ at: 0, why: String(e).slice(0, 200) }));
+    want(played.at > .5 && played.wide > 0 && played.words > 0, `${kind}: the film plays, with captions: ${JSON.stringify(played)}`);
+    await page.locator("#film").screenshot({ path: join(shots, `${kind}-9-film-plays.png`) });
+  } else want(await page.locator("#film").count() === 0, `${kind}: no film, no section for it`);
 
   const run = async () => {
     await page.locator("#run").click();
@@ -85,6 +112,11 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   await page.goto("about:blank");
   await page.goto(`${home}/#${board.found[1].address}`);
   await page.locator("#opened-title").filter({ hasText: board.found[1].title }).waitFor({ timeout: 60000 }).then(() => want(true, `${kind}: a link to a found one opens it`), () => want(false, `${kind}: a link to a found one opens it`));
+  if (kind === "desktop") for (const link of new Set(await page.locator("a[href]").evaluateAll((all) => all.map((a) => a.href)))) {
+    if (link.startsWith(home)) { const id = new URL(link).hash.slice(1); want(!id || await page.locator(`[id="${id}"]`).count() === 1, `link: #${id}`); continue; }
+    const answer = await fetch(link, { signal: AbortSignal.timeout(30000) }).then((a) => a.status, (e) => String(e));
+    want(answer === 200, `link: ${answer} ${link.split("#")[0]}`);
+  }
   want([...hosts].every((h) => allowed.has(h)), `${kind}: asks only ${[...hosts].join(", ")}`);
   await context.close();
 }

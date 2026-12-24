@@ -209,12 +209,16 @@ $("change").addEventListener("click", () => {
   restart(); open(mark.file, at); $("run").click();
 });
 
+/** Until a source is loaded there is nothing to press: a click would be lost, so the buttons are grey. */
+function ready(is) { $("run").disabled = $("go").disabled = !is; }
+
 async function choose(entry) {
   document.querySelector(`#pick input[value="${CSS.escape(entry.name)}"]`).checked = true;
   now.stop?.abort();
   now.entry = null;
+  ready(false);
   let got;
-  try { got = await load(entry); } catch (problem) { $("verdict").replaceChildren(el("p", {}, problem.message)); return; }
+  try { got = await load(entry); } catch (problem) { $("verdict").replaceChildren(el("p", {}, problem instanceof Problem ? problem.message : "The answer could not be loaded. Please try again.")); ready(answers.size > 0); return; }
   Object.assign(now, { entry, answer: got.answer, sources: { ...got.answer.sources } });
   const { optimizer = {}, evmVersion, viaIR } = got.answer.settings ?? {};
   $("settings").textContent = [`solc ${got.answer.compiler}`, optimizer.enabled ? `optimizer on, ${optimizer.runs ?? 200} runs` : "optimizer off", viaIR && "via IR", evmVersion].filter(Boolean).join(", ");
@@ -223,6 +227,7 @@ async function choose(entry) {
   grid.size = entry.size ?? 0;
   restart();
   open(got.mark?.file ?? Object.keys(now.sources)[0]);
+  ready(true);
 }
 
 // The run
@@ -292,11 +297,29 @@ function difference({ first, ours, theirs, agree }, built, sources) {
 
 // Start
 
-const answer = await fetch("board.json");
+/** One number from what the live page publishes: how many contracts the network has solved. Without it the sentence is left out. */
+async function solved() {
+  const got = await (await fetch("https://nobosslab.github.io/missing-source-answers/verdicts/one.json", { signal: AbortSignal.timeout(8000) })).json();
+  const n = got.solved;
+  if (!Number.isInteger(n) || n < 0) return;
+  const words = ["", "one contract", "two contracts", "three contracts", "four contracts", "five contracts", "six contracts"];
+  $("solved").textContent = n ? `So far it has solved ${words[n] ?? `${number(n)} contracts`} that nobody could read.` : "So far it has only been paid for contracts that we had solved before it asked.";
+}
+solved().catch(() => {});
+
+const answer = await fetch("board.json").catch(() => null);
+if (!answer?.ok) { $("go").textContent = "Not loaded"; $("go-note").textContent = "The page did not load completely. Please load it again."; throw new Error("board.json did not load"); }
 const board = await answer.json();
 $("pick").append(...board.found.map((entry) => el("label", {}, el("input", { type: "radio", name: "pick", value: entry.name, onchange: () => choose(entry) }), el("span", {}, entry.title))));
 hang(board);
 const first = board.found.find((f) => f.name === "truebit.json") ?? board.found[0];
+$("go").addEventListener("click", async () => {
+  $("pick").scrollIntoView();
+  if (now.entry !== first) await choose(first);
+  if (!now.stop) $("run").click();
+  $("run").focus({ preventScroll: true });
+});
 await choose(first);
+$("go").textContent = "Compile and compare it now";
 const asked = board.found.find((f) => `#${f.address}` === location.hash.toLowerCase());
 if (asked) await show(asked);
