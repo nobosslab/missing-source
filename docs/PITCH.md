@@ -52,7 +52,7 @@ already: ["when a hack happens, security researchers show up to decompile the at
 That report quotes lines of code. A decompiler gives lines that look right. We give lines that compile to the contract. For Truebit our agent needed two compiler runs and under 1 USD of model time (*estimate*), with a first report
 at hand.
 
-Since December 24, 2026 this user can order: any contract without public source, also one that is on no board because it was drained an hour ago.
+Since December 24, 2026 this user can order any contract without public source, also one that was drained an hour ago and is on no board.
 What still stands in the way: we have not spoken with one of these people yet, and nobody but us has ordered.
 
 ## What a mainnet subnet costs
