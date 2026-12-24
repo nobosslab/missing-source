@@ -126,7 +126,7 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | build the blocks yourself, so that your fees come back | nothing: tips come back, the base fee is burned for everybody, and only it counts | `test_fees.py` |
 | push the price in the pool that turns ETH into TAO | nothing after six of fourteen days: the middle one of 42 readings counts. [What it costs](#planting-your-own-contract) | `test_fees.py` |
 | order from yourself | at most half of what you burned | `test_round.py` |
-| flood validators with orders | nothing. Each costs 5 coins, and only five are looked up at a time | `test_round.py` |
+| flood validators with orders | nothing. Each costs 5 coins, and only five are looked up at a time, the largest first. A flood delays smaller orders | `test_round.py` |
 | hand in a published answer again, with new names | 0 | `test_round.py`, `test_ledger.py` |
 | hand in the same source for the same program at another address | 0 while the first is open. When its two weeks are over, the second can open and is paid | `test_round.py` |
 | split the work over many identities | the sum per contract stays the same | `test_ledger.py`, 300 random splits |

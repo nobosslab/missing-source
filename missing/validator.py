@@ -190,7 +190,7 @@ class Validator:
         while (start := max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, born)) <= now:
             end = min(start + STEP - 1, now)
             if (now - end) // DAY < (now - start) // DAY:
-                self.say(f"reading orders, {(now - end) // DAY + 1} days are left")
+                self.say(f"reading orders from block {start:,} up to {now:,}")
             found = [order async for order in orders.read(chain, self.netuid, start, end)]
             for order in found:
                 self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
