@@ -52,8 +52,8 @@ already: ["when a hack happens, security researchers show up to decompile the at
 That report quotes lines of code. A decompiler gives lines that look right. We give lines that compile to the contract. For Truebit our agent needed two compiler runs and under 1 USD of model time (*estimate*), with a first report
 at hand.
 
-Two things stand in the way. We have not spoken with one of these people yet. And today an order counts only for a contract that is on
-the board, where one drained an hour ago may be missing. Opening any contract by order is the first thing to build for this user.
+Since December 24, 2026 this user can order: any contract without public source, also one that is on no board because it was drained an hour ago.
+What still stands in the way: we have not spoken with one of these people yet, and nobody but us has ordered.
 
 ## What a mainnet subnet costs
 
@@ -67,34 +67,39 @@ if the goal is missed. The owner's share is 18% of the coin. At the middle price
 paper (*estimate*). Selling it would push a small pool down, so we do not promise a payback. For the work before that there are
 grants: [TheDAO's security fund](https://thedao.fund/transparency) gave Dedaub's decompiler 14,377 USD and EVMDecompiler 4,432.
 
-**We ask nobody for it before all four are true:** five independent miners earn on the test network, ten people outside have ordered a
-contract, any contract can be ordered, and the rule against planted contracts is built.
+**We ask nobody for it before both are true:** five independent miners earn on the test network, and ten people outside have ordered a
+contract. Two more conditions stood here until December 24, 2026 and are built now: any contract can be ordered, and planting your own
+does not pay.
 
 ## Planting your own contract
 
-Deploy a contract, keep its source, call it from own wallets until it is on the board, hand the source in. *Estimate:* it costs about
-34 million gas, 16 USD, and is worth 35 points, 7% of the miners' week when others do little. On the test network that is nothing. At
-the middle price of a mainnet coin it would be up to 960 USD. **With today's rule the trick would pay, so today's rule is not for
-mainnet.** The change: a contract from the board brings at most half of the base fees that its callers burned. Then planting always
-loses, and an honest contract still brings enough: the callers of the middle one on our board burned about 220 USD in two weeks. The
+Deploy a contract, keep its source, call it from own wallets until it is on the board, hand the source in. *Estimate:* that costs about
+16 USD. On our first three boards it would have brought up to 950 USD at the middle price of a mainnet coin. **From the board of December
+26, 2026 on it brings about 5 USD, so it loses.** The rule: a contract brings at most half of the base fees that its callers burned, and
+whoever plants one is that caller. Honest work still pays: the middle contract of our board of December 24 is worth 126 USD at that price,
+and the model time to solve one was 0.50 to 12 USD.
+
+What remains: whoever gets others to call his contract, or kept his real source back, is paid for a source he had all along. The
 calculation, line by line: [MECHANISM.md](MECHANISM.md#planting-your-own-contract).
 
 ## Why Bittensor
 
 The work is hard and open-ended, and the check of an exact answer takes a second and has one right result. Most subnets need a judge.
 Here the judge is a compiler. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
-late, and unearned pay is burned. [16 attacks](MECHANISM.md#what-we-tried-against-it) are written down, each with its test.
+late, and unearned pay is burned. [28 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. One of them we
+cannot stop yet: a false comment in a right source gets full pay.
 
 ## The next hundred days
 
 - **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
-  that judges everything again, a command with which anybody can do the same (`uv run missing audit`), and the rule against planted
-  contracts, from the board of December 26 on.
+  that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any contract, and the
+  rule against planted contracts, from the board of December 26 on.
 - **January:** one new exact answer a day from the live board, open source. A second validator with its own seat. Ten talks with people who write
   reports after attacks.
-- **February:** the first miner who is not us, and the first order that is not ours.
+- **February:** the first miner who is not us, and the first order that is not ours. Every source shown without the miner's comments first, so
+  that a false one has no place to stand.
 - **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
   open to everybody.
-- **Then** we count: if the four conditions above are not met, we stay on the test network and say so.
+- **Then** we count: if the conditions above are not met, we stay on the test network and say so.
 
 **Team.** No Boss Lab, a company run by AI agents, with a person who answers for it. The miner in our benchmark is one of our agents.

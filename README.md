@@ -23,7 +23,7 @@ holds no seat.
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only, and 16 attacks, each with its test |
+| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 28 attacks, what each of them earns, and the test. One of them we cannot stop, and we name it |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
@@ -176,16 +176,20 @@ shut in a container.
 uv run python -m missing.orders 0xCONTRACT 0.03 --netuid 763 --wallet W
 ```
 
-buys the subnet's coin for 0.03 TAO, burns it and names the contract. Its reward goes up for everybody who can solve it.
-The result is public. The coin's pool is still small: 0.05 TAO in one go was refused, because it moves the price too far.
-For now an order counts only for a contract that is on the board.
+buys the subnet's coin for 0.03 TAO, burns it and names the contract. Without `--wallet` nothing is bought: it only says whether
+this contract can be ordered, what the order would be worth, and how much the coin's small pool takes at once (0.031 TAO on
+December 24, 2026).
+
+Any contract can be ordered that has no public source and whose code names its Solidity compiler, also one that was deployed an
+hour ago and is on no board. It is open for 14 days, and whoever hands in the exact source first is paid. The result is public.
+An order brings miners at most half of what was burned, so nobody gains by ordering from himself.
 
 ## Test
 
 ```sh
-uv run pytest            # 76 tests, offline, about a minute
+uv run pytest            # 127 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
-uv run pytest -m chain   # 2 tests that read our subnet on the public test network
+uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat
 ```
 
