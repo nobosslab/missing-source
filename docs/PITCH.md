@@ -10,8 +10,8 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 **Product.** Give us an address, get back Solidity that compiles to the same program, with a proof that anybody can repeat in a browser.
 
 **Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
-each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and one miner
-are in it, both ours. **Nobody has paid for an answer yet.**
+each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and four
+miners are in it, all ours. **Nobody else has paid for an answer yet.** The one order on the chain is ours, to show how it works.
 
 ## Next to other tools
 

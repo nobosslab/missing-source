@@ -9,8 +9,9 @@ byte. Either it is the same program or it is not.
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
-block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and one
-miner, and both are ours. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** every seat, every
+block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
+miners, and all five are ours: the miners play parts, one of them a cheat and one a copycat, to show what the rules do with them.
+Nobody else has joined yet. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** every seat, every
 answer, what it got and why. A second machine of ours judges everything again; it holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
@@ -152,10 +153,11 @@ shut in a container.
 ## Buy
 
 ```sh
-uv run python -m missing.orders 0xCONTRACT 5 --netuid 763 --wallet W
+uv run python -m missing.orders 0xCONTRACT 0.03 --netuid 763 --wallet W
 ```
 
-buys the subnet's coin for 5 TAO, burns it and names the contract. Its reward goes up for everybody who can solve it. The result is public.
+buys the subnet's coin for 0.03 TAO, burns it and names the contract. Its reward goes up for everybody who can solve it.
+The result is public. The coin's pool is still small: 0.05 TAO in one go was refused, because it moves the price too far.
 For now an order counts only for a contract that is on the board.
 
 ## Test
