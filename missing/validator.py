@@ -129,18 +129,21 @@ class Validator:
     def open_tasks(self) -> None:
         """The oldest open board that shows a contract fixes its price and its state; what buyers burned is added. So the
         price follows from the open boards and the orders alone, for a validator that starts today too."""
-        tasks, worth = {}, {}
+        tasks, worth, programs = {}, {}, {}
         for board in self.boards():
             for task in board.tasks:
-                if (contract := task.address.lower()) not in tasks:
-                    tasks[contract], worth[contract] = (task, board.block), task.worth
+                contract = task.address.lower()
+                if contract in tasks or task.program and programs.setdefault(task.program, contract) != contract:
+                    continue  # the same program is open already
+                tasks[contract], worth[contract] = (task, board.block), task.worth
         for order in self.books.orders:
             if order["contract"] in tasks:
                 worth[order["contract"]] += points(order["alpha"])
                 order["counted"] = True
         self.books.ledger.worth.update(worth)
         # A contract closes with the last board that shows it, but what was looked at before is still settled.
-        waits = {e.contract for e in list(self.books.entries.values()) if e.digest in self.books.looked}
+        waits = {e.contract for e in list(self.books.entries.values())
+                 if e.digest in self.books.looked and self.books.ledger.best.get(e.contract, 0) < 1}
         self.tasks = {contract: task for contract, task in self.tasks.items() if contract in waits} | tasks
 
     async def read_notes(self, chain, found: dict[str, tuple[str, int]]) -> None:

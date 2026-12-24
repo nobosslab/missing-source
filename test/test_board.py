@@ -187,6 +187,7 @@ def test_a_contract_is_worth_half_of_what_its_callers_burned(world, monkeypatch,
     assert after[address(0x31)].burned == pytest.approx(3 * 7_150 * 50_000 * world.base / 1e18, rel=0.01)  # through the proxy
     assert after[address(0x33)].worth == before[address(0x33)]  # its callers burned more than it is worth
     assert address(0x43) not in after  # nothing was burned
+    assert len({task.program for task in after.values()}) == len(after) and all(len(task.program) == 16 for task in after.values())
     asked, first = world.requests, world.requests - asked
     assert B.build_board(DAY, keep=tmp_path, **SETUP).digest == board.digest
     assert world.requests - asked <= first - fees.PER_DAY  # what was burned is read once

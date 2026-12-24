@@ -352,6 +352,14 @@ def test_a_contract_closes_with_its_last_board(world, tmp_path):
     assert list(it.tasks) == [contract] and it.tasks[contract][1].number == 2 and it.books.ledger.worth[contract] == 7.0
 
 
+def test_the_same_program_at_another_address_is_not_open_twice(world):
+    board = lambda day, *found: Board(day, Block(1, 1, "0x"), [Task(a, a, 3, 100, 100, "0.8.24", 5.0, program=p) for a, p in found])
+    it = Validator(2, "", None, world.books, local=True, say=lambda _: None)
+    it.boards = lambda: [board("1", ("0xa", "same"), ("0xc", None)), board("2", ("0xb", "same"), ("0xd", None), ("0xa", "same"))]
+    it.open_tasks()
+    assert sorted(it.tasks) == ["0xa", "0xc", "0xd"]
+
+
 def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):
     from missing import validator as module
 

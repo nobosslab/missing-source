@@ -18,7 +18,8 @@ of the base fees its callers burned at most (fees.py). He is that caller. What s
 - Users are counted up to MAX_USERS and enter as a logarithm: twice the wallets add one step, not twice the pay.
   Every sender counts once, however many copies or proxies of the code he calls.
 - Equal code is one task, addresses and 32-byte constants ignored, so each further fake needs a really different
-  program, its own deployment and its own calls, and is paid once.
+  program, its own deployment and its own calls, and is paid once. While it is open, no later board opens it again
+  at another address (validator.py).
 
 Honest limits. Boards of December 23 to 25 have no such rule: a fake with 13,500 instructions is worth about 35 points
 there and costs about 35 million gas. The last of them closes on January 8, 2027. Real owners who hand in their own
@@ -99,6 +100,7 @@ class Task:
     worth: float
     calls: list[dict] = field(default_factory=list)  # {"caller", "value", "input"}
     burned: float | None = None  # ETH that its callers burned in two weeks; boards before fees.SINCE do not say
+    program: str | None = None  # the same for equal code at another address (shape)
 
 
 @dataclass
@@ -485,7 +487,7 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
                     # Copies at other addresses are not counted here: each may stand on a later board with its own fees.
                     wei = sum(d.burned.get(a, 0) for a, at in g.members.items() if at == address and a not in turning for d in spent)
                     counts["worth less by their fees"] += (most := round(fees.most(wei, price), 3)) < task.worth
-                    task.burned, task.worth = round(wei / 1e18, 6), min(task.worth, most)
+                    task.burned, task.worth, task.program = round(wei / 1e18, 6), min(task.worth, most), shapes[code].hex()[:16]
                 if task.worth or not spent:  # without fees it waits for a board that has seen some
                     tasks.append(task)
         tasks.sort(key=lambda t: (-t.worth, t.at))
