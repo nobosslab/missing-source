@@ -3,7 +3,8 @@
 Putting one's own contract on the board
 ---------------------------------------
 Somebody can deploy a contract whose source he keeps, have his own wallets call it, wait until it is on the board
-and hand in the source. What stands in the way:
+and hand in the source. What takes the gain out of it, on boards from December 26, 2026 on: a contract is worth half
+of the base fees its callers burned at most (fees.py). He is that caller. What stands in the way besides:
 
 - The code must be older than the whole sample (`days`), so a contract cannot be made for a board already known.
   A proxy must point to the same target at the start and at the end of it, or one busy proxy could lend its calls
@@ -11,22 +12,20 @@ and hand in the source. What stands in the way:
 - A sender counts only if it had sent MIN_NONCE transactions before the sample began. Wallets must be prepared
   weeks ahead, each for the price of a few transfers.
 - MIN_USERS different senders, seen in MIN_BLOCKS different sampled blocks. Only one block in 336 is read (300 of
-  14 days), one from each stretch of an hour, and which ones is not known before. So a burst is worth nothing. For an
-  even chance on a given day about 900 calls from many wallets must be spread over the two weeks; about 300 are
-  enough for a chance of 6% each day.
+  14 days), one from each stretch of an hour, and which ones is not known before. So a burst of an hour is worth
+  nothing. For an even chance on a given day about 900 calls from many wallets must be spread over the two weeks. With
+  400 calls on one day the chance to be on at least one of the next 14 boards is about 80%.
 - Users are counted up to MAX_USERS and enter as a logarithm: twice the wallets add one step, not twice the pay.
   Every sender counts once, however many copies or proxies of the code he calls.
 - Equal code is one task, addresses and 32-byte constants ignored, so each further fake needs a really different
   program, its own deployment and its own calls, and is paid once.
 
-Honest limits. This sets a price, it does not make the trick impossible, and the price is low while gas is cheap:
-900 calls, 50 prepared wallets and the deployment of a full-size contract are about 35 million gas, 0.01 ether at the
-0.3 gwei people paid in December 2026. Such a fake is worth about 35 points where the whole board had 2200. If the
-honest miners solve little in a week, 35 points are a large part of what is paid, so the floor in the weights
-(docs/MECHANISM.md) is what protects the money, not this file. Real owners who hand in their own source are paid too;
-that is wanted, because the source becomes public. Whoever builds the first block of the day can try many hashes and
-so choose among samples, so from RANDAO_SINCE on the sample comes from the chain's own random number, which that
-builder can only take or leave. Source that is published only somewhere else (a repository, another chain) is not noticed.
+Honest limits. Boards of December 23 to 25 have no such rule: a fake with 13,500 instructions is worth about 35 points
+there and costs about 35 million gas. The last of them closes on January 8, 2027. Real owners who hand in their own
+source are paid too; that is wanted, because the source becomes public, but it also pays for having kept it back.
+Whoever builds the first block of the day can try many hashes and so choose among samples, so from RANDAO_SINCE on the
+sample comes from the chain's own random number, which that builder can only take or leave. Source that is published
+only somewhere else (a repository, another chain) is not noticed.
 
 Same list for everybody
 -----------------------
@@ -48,15 +47,16 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import solcx
 
-from . import chain
+from . import chain, fees
 from .behaviour import live_code
 from .bytecode import solc_version, split_metadata
+from .fees import choose
 from .state import ARCHIVES
 
 MIN_USERS, MIN_BLOCKS, MAX_USERS, MIN_NONCE = 3, 3, 256, 5
@@ -98,6 +98,7 @@ class Task:
     solc: str
     worth: float
     calls: list[dict] = field(default_factory=list)  # {"caller", "value", "input"}
+    burned: float | None = None  # ETH that its callers burned in two weeks; boards before fees.SINCE do not say
 
 
 @dataclass
@@ -107,23 +108,31 @@ class Board:
     tasks: list[Task]
     unsure: list[str] = field(default_factory=list)  # left out, because a lookup failed
     counts: dict = field(default_factory=dict)
+    prices: dict | None = None  # what turned the burned ETH into points
+
+    def _plain(self) -> dict:
+        """What an old board does not have is left out, so that its digest stays the same."""
+        plain = {name: value for name, value in asdict(self).items() if value is not None}
+        plain["tasks"] = [{name: value for name, value in task.items() if value is not None} for task in plain["tasks"]]
+        return plain
 
     @property
     def digest(self) -> str:
-        same = {"day": self.day, "block": asdict(self.block), "tasks": [asdict(t) for t in self.tasks]}
+        same = {name: value for name, value in self._plain().items() if name not in ("unsure", "counts")}
         return hashlib.sha256(json.dumps(same, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     def save(self, path: Path | str) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
-        part.write_text(json.dumps({**asdict(self), "digest": self.digest}, indent=1))
+        part.write_text(json.dumps({**self._plain(), "digest": self.digest}, indent=1))
         part.replace(path)
 
     @classmethod
     def load(cls, path: Path | str) -> Board:
         raw = json.loads(Path(path).read_text())
-        board = cls(raw["day"], Block(**raw["block"]), [Task(**t) for t in raw["tasks"]], raw["unsure"], raw["counts"])
+        board = cls(raw["day"], Block(**raw["block"]), [Task(**t) for t in raw["tasks"]], raw["unsure"], raw["counts"],
+                    raw.get("prices"))
         if board.digest != raw["digest"]:
             raise ValueError(f"{path} was changed or damaged: the digest is wrong")
         return board
@@ -180,6 +189,13 @@ class Reader:
                 raise RuntimeError(f"asked for block {tag}, got {block['number']}")
         return found
 
+    def with_receipts(self, number: int) -> tuple[dict, list[dict]]:
+        block, receipts = self._batch(self.block_nodes, [("eth_getBlockByNumber", [hex(number), False]),
+                                                         ("eth_getBlockReceipts", [hex(number)])])
+        if block["number"] != hex(number) or len(receipts) != len(block["transactions"]):
+            raise RuntimeError(f"the receipts of block {number} are not complete")
+        return block, receipts
+
     def first_block(self, moment: int) -> Block:
         """The first final block at or after a moment."""
         head = self.blocks(["finalized"])[0]
@@ -207,20 +223,13 @@ def _result(method: str, row: dict):
     return row["result"]
 
 
-def choose(seed: str, start: int, end: int, count: int) -> list[int]:
-    """One block from each of `count` equal parts of start..end. Written out, because Python does not
-    promise the same `random` in every version."""
-    count = min(count, end - start)
-    edges = [start + (end - start) * i // count for i in range(count + 1)]
-    dice = [int.from_bytes(hashlib.sha256(f"{seed}:{i}".encode()).digest(), "big") for i in range(count)]
-    return [a + d % (b - a) for a, b, d in zip(edges, edges[1:], dice)]
-
-
-def follow(reader: Reader, called: list[str], old: str, now: str) -> dict[str, tuple[str, bytes]]:
+def follow(reader: Reader, called: list[str], old: str, now: str,
+           turns: dict[str, list] | None = None) -> dict[str, tuple[str, bytes]]:
     """For each called address, the contract whose code really runs, and that code.
 
     Code is read as it was before the sample, so what is younger comes back empty. It cannot have changed since:
-    code is fixed once deployed (since the Cancun fork also for contracts that destroy themselves)."""
+    code is fixed once deployed (since the Cancun fork also for contracts that destroy themselves).
+    `turns` collects what could be changed: for each address the slots that were read, and what they pointed to."""
     where, codes, going = {a: a for a in called}, {}, list(called)
     for _ in range(4):  # a clone of a proxy with a beacon needs three steps
         new = sorted({where[a] for a in going} - codes.keys())
@@ -240,11 +249,25 @@ def follow(reader: Reader, called: list[str], old: str, now: str) -> dict[str, t
                 if target != before.get(a):
                     where[a] = ""  # changed during the sample
                     continue
+                if target and turns is not None:
+                    turns.setdefault(a, []).append((ask[a], target))
             if target and target != where[a]:
                 where[a] = target
                 moved.append(a)
         going = moved
     return {a: (where[a], codes.get(where[a], b"")) for a in called}
+
+
+def steady(reader: Reader, turns: dict[str, list], blocks: list[str]) -> set[str]:
+    """The proxies that pointed to the same code at all of these blocks. One that turns back and forth could
+    otherwise lend its calls to a new program for every board."""
+    good = set(turns)
+    for block in blocks:
+        for step in range(max((len(turns[a]) for a in good), default=0)):
+            ask = {a: turns[a][step][0] for a in sorted(good) if len(turns[a]) > step}
+            found = _targets(reader, ask, block)
+            good -= {a for a in ask if found.get(a) != turns[a][step][1]}
+    return good
 
 
 def _slots(code: bytes) -> list[str]:
@@ -361,7 +384,10 @@ def pick_calls(calls: dict[str, list[dict]], main: str, others: list[str]) -> li
     return [call for *_, call in sorted(found, key=lambda f: f[:2])[:MAX_CALLS]]
 
 
-def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: int = 14, limit: int = 200) -> Board:
+def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: int = 14, limit: int = 200,
+                keep: Path | None = None, coin_price=None) -> Board:
+    """`keep` is a folder for what later boards need too. `coin_price` reads the subnet's coin (orders.py); without it
+    the price for a test network is used."""
     began = time.monotonic()
 
     def say(text: str) -> None:
@@ -369,9 +395,15 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
 
     with ThreadPoolExecutor(6) as pool:
         reader = Reader(rpc_url, pool)
-        midnight = int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())
+        midnight = fees.midnight(day)
         first = reader.first_block(midnight)
         start = reader.first_block(midnight - days * 86400).number
+        spent, price, turns = [], None, {}
+        if day >= fees.SINCE:
+            for back in reversed(range(days)):
+                spent.append(fees.read_day(reader, day - timedelta(days=back), keep, coin_price))
+                say(f"what was burned until {spent[-1].day}")
+            price = fees.prices(spent)
         old, now = hex(start), hex(first.number)
         seed = first.hash if day < RANDAO_SINCE else reader.blocks([first.number])[0]["mixHash"]
         numbers = choose(seed, start + 1, first.number, blocks)
@@ -398,7 +430,7 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         solcs = {str(v) for v in _versions()}
         groups: dict[bytes, Group] = {}
         shapes: dict[bytes, bytes] = {}
-        running = follow(reader, called, old, now)
+        running = follow(reader, called, old, now, turns)
         for a, (address, code) in running.items():
             counts["with code"] += bool(code)
             counts["proxies"] += address not in ("", a)
@@ -437,18 +469,28 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         nonces = reader.state([("eth_getTransactionCount", [p, old]) for p in people])
         grown = {p for p, nonce in zip(people, nonces) if int(nonce, 16) >= MIN_NONCE}
         counts["senders asked"], counts["senders old enough"] = len(people), len(grown)
+        if spent:  # the proxies among them, at the start of each day in between; both ends were read above
+            asked = {a: turns[a] for g in wanted for a in sorted(g.members) if a in turns}
+            turning = asked.keys() - steady(reader, asked, [hex(d.first) for d in spent[:-1]])
+            counts["proxies that turned"] = len(turning)
         tasks = []
         for g in wanted:
             users, main = sum(s in grown for s in list(g.senders)[:MAX_USERS]), g.main()
             if users >= MIN_USERS:
                 address, code = running[main]
                 live = len(live_code(code))
-                tasks.append(Task(address, main, users, live, len(code), solc_version(code),
-                                  round((1 + math.log2(users)) * live / 1000, 3),
-                                  pick_calls(calls, main, list(g.members))))
+                task = Task(address, main, users, live, len(code), solc_version(code),
+                            round((1 + math.log2(users)) * live / 1000, 3), pick_calls(calls, main, list(g.members)))
+                if spent:
+                    # Copies at other addresses are not counted here: each may stand on a later board with its own fees.
+                    wei = sum(d.burned.get(a, 0) for a, at in g.members.items() if at == address and a not in turning for d in spent)
+                    counts["worth less by their fees"] += (most := round(fees.most(wei, price), 3)) < task.worth
+                    task.burned, task.worth = round(wei / 1e18, 6), min(task.worth, most)
+                if task.worth or not spent:  # without fees it waits for a board that has seen some
+                    tasks.append(task)
         tasks.sort(key=lambda t: (-t.worth, t.at))
         counts["tasks"] = len(tasks)
-        board = Board(day.isoformat(), first, tasks[:limit], unsure, dict(counts))
+        board = Board(day.isoformat(), first, tasks[:limit], unsure, dict(counts), price)
         say(f"{len(tasks)} tasks, {len(board.tasks)} on the board, digest {board.digest[:16]}")
         return board
 

@@ -79,6 +79,26 @@ async def raw_block(chain, number: int) -> tuple[str, list[bytes]]:
     return name, [bytes.fromhex(text[2:]) for text in block["block"]["extrinsics"]]
 
 
+def made_at(texts: list[bytes]) -> float:
+    """When a block was made: its first entry is always the time, in thousandths of a second."""
+    if texts[0][-7] != 0x0B:  # says that a number of six bytes follows
+        raise ValueError("this block does not begin with its time")
+    return int.from_bytes(texts[0][-6:], "little") / 1000
+
+
+async def block_at(chain, moment: float, head: int) -> int:
+    """The first block made at or after a moment. `head` is any block after it."""
+    late = made_at((await raw_block(chain, head))[1]) - moment
+    low, high = max(1, head - int(late // 12) - 1), head  # blocks are at least 12 seconds apart
+    while low < high:
+        middle = (low + high) // 2
+        if made_at((await raw_block(chain, middle))[1]) < moment:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
 def promised_in(transactions: list[bytes], hotkey: str, name: str) -> bool:
     """Did this hotkey's promise of this list stand in the block?"""
     key = Keypair(ss58_address=hotkey).public_key

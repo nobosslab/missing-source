@@ -13,7 +13,7 @@ import pytest
 
 from missing import orders, wire
 from missing.board import Block, Board, Task
-from missing.ledger import FLOOR
+from missing.ledger import FLOOR, MINERS_WEEK, RETURN, points
 from missing.validator import DAY, NEW_PER_MINER, SEED_DELAY, STRIKES, Validator
 
 HERE = Path(__file__).parent
@@ -170,15 +170,15 @@ def test_books_survive_a_restart_and_pay_once(world):
 def test_an_order_raises_the_worth_once(world):
     world.wishes.append({"contract": answer("truebit")["address"].lower(), "alpha": 1000.0, "block": 1010})
     world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
-    paid = 30 + orders.points(1000.0)
+    paid = 30 + points(1000.0)
     assert abs(world.look()[0][1] - paid / FLOOR) < 1e-9
     assert abs(world.look()[0][1] - paid / FLOOR) < 1e-9
 
 
 def test_ordering_from_yourself_loses_money():
     burned = 1000.0
-    pay = orders.points(burned) / FLOOR * orders.MINERS_WEEK  # the most it can bring, when nobody else earns
-    assert pay == pytest.approx(burned * orders.RETURN)
+    pay = points(burned) / FLOOR * MINERS_WEEK  # the most it can bring, when nobody else earns
+    assert pay == pytest.approx(burned * RETURN)
 
 
 def test_a_check_that_fails_holds_its_place_and_ends(world, monkeypatch):
@@ -216,7 +216,7 @@ def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):
     today = datetime.datetime.now(datetime.timezone.utc).date()
     made = []
 
-    def build(day):
+    def build(day, **_):
         made.append(day)
         return Board(str(day), Block(1, 1, "0x"), [])
 

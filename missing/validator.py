@@ -10,6 +10,7 @@ import json
 import os
 import time
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 import bittensor as bt
@@ -19,7 +20,7 @@ from . import orders, wire
 from .behaviour import Call
 from .board import Board, build_board
 from .chain import code_at, old
-from .ledger import Entry, Ledger, Payment
+from .ledger import Entry, Ledger, Payment, points
 from .score import BEHAVIOUR, Verdict, judge
 
 SEED_DELAY = 25  # the questions come from a block this much younger than the commitment
@@ -70,6 +71,8 @@ class Validator:
         self.netuid, self.network, self.wallet, self.folder, self.local = netuid, network, wallet, Path(folder), local
         self.books, self.fixed_board, self.offline_state, self.say = Books(self.folder), board, offline_state, say
         self.tasks: dict[str, tuple] = {}
+        # Only on the main network the coin has a price that means anything (fees.py).
+        self.coin_price = partial(orders.coin_price, network, netuid) if network == "finney" else None
 
     def boards(self) -> list[Board]:
         """Each day's board is made once; those of the last two weeks stay open. A validator that starts late makes the
@@ -84,7 +87,7 @@ class Validator:
         for day in days:  # today first: its board is the one that matters most
             if not (folder / f"{day}.json").exists():
                 self.say(f"making the board of {day}")
-                build_board(day).save(folder / f"{day}.json")
+                build_board(day, keep=self.folder / "fees", coin_price=self.coin_price).save(folder / f"{day}.json")
         return [Board.load(folder / f"{day}.json") for day in reversed(days)]
 
     def open_tasks(self) -> None:
@@ -97,7 +100,7 @@ class Validator:
                     self.books.ledger.open_contract(contract, task.worth)
         for order in self.books.orders:
             if order["contract"] in self.tasks and not order.get("counted"):
-                self.books.ledger.worth[order["contract"]] += orders.points(order["alpha"])
+                self.books.ledger.worth[order["contract"]] += points(order["alpha"])
                 order["counted"] = True
 
     async def read_notes(self, chain, found: dict[str, tuple[str, int]]) -> None:

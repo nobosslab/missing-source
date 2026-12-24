@@ -5,6 +5,13 @@ from dataclasses import dataclass, field
 
 WINDOW = 7 * 7200  # blocks: points count for seven days
 FLOOR = 500.0  # points per window that pay out everything; below it the rest is burned
+MINERS_WEEK = 0.41 * 7200 * 7  # alpha paid to miners in a week at the default split
+RETURN = 0.5  # what was burned for a contract comes back to miners at half at most, so doing it for yourself loses money
+
+
+def points(alpha: float) -> float:
+    """What burning this much of the subnet's coin is worth. The same for orders and for the fees of callers (fees.py)."""
+    return RETURN * alpha * FLOOR / MINERS_WEEK
 
 
 @dataclass(frozen=True, order=True)

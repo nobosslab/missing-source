@@ -9,16 +9,10 @@ import re
 
 import bittensor as bt
 
-from .ledger import FLOOR
-from .wire import raw_block
+from .fees import choose
+from .wire import block_at, raw_block
 
-MINERS_WEEK = 0.41 * 7200 * 7  # alpha paid to miners in a week at the default split
-RETURN = 0.5  # an order comes back to miners at half its cost at most, so ordering from yourself loses money
 _WISH = re.compile(rb"ms1:want:(0x[0-9a-f]{40})")
-
-
-def points(alpha: float) -> float:
-    return RETURN * alpha * FLOOR / MINERS_WEEK
 
 
 def wish(contract: str) -> str:
@@ -44,6 +38,18 @@ async def read(chain, netuid: int, first: int, last: int):
                         and event["extrinsic_idx"] in wishes:
                     yield {"contract": wishes[event["extrinsic_idx"]], "alpha": event["attributes"]["alpha"] / 1e9,
                            "block": number}
+
+
+def coin_price(network: str, netuid: int, seed: str, start: int, end: int) -> float:
+    """What the subnet's coin cost, in TAO, at one drawn block between two moments; 0 before it had a price."""
+    async def read() -> float:
+        async with bt.Subtensor(network) as chain:
+            head = await chain.finalized_block()
+            number = choose(seed, await block_at(chain, start, head), await block_at(chain, end, head), 1)[0]
+            if number < await chain.query(bt.storage.SubtensorModule.NetworkRegisteredAt, [netuid]):
+                return 0.0  # the chain would give the price of whoever had this number before
+            return (await chain.prices.alpha_price(netuid, block=number))["tao_per_alpha"]
+    return asyncio.run(read())
 
 
 async def place(network: str, netuid: int, wallet, contract: str, tao: float):

@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from missing import board as B
+from missing import fees
 
 DAY = date(2026, 3, 5)
 MIDNIGHT = int(datetime(2026, 3, 5, tzinfo=timezone.utc).timestamp())
@@ -73,6 +74,7 @@ class World:
         }
         self.burst = B.choose(self.hash(FIRST), START + 1, FIRST, 20)[7]
         self.finalized, self.requests, self.moody = FIRST + 100, 0, False
+        self.gas, self.base = {}, 50_000_000  # 50,000 gas a call where nothing else is said, at 0.05 gwei
 
     @staticmethod
     def hash(number: int) -> str:
@@ -88,11 +90,20 @@ class World:
                 "input": f"0xaabbcc{i % 2:02x}" + f"{number:064x}"} for i, (who, to) in enumerate(sent)]
         txs += [{"from": OLD[0], "to": None, "value": "0x0", "input": "0x6000"},
                 {"from": OLD[7], "to": OPEN, "value": "0x1", "input": "0x"}]
-        return {"number": hex(number), "timestamp": hex(moment), "hash": self.hash(number), "transactions": txs}
+        return {"number": hex(number), "timestamp": hex(moment), "hash": self.hash(number), "mixHash": self.hash(number),
+                "baseFeePerGas": hex(self.base), "transactions": txs}
 
     def answer(self, method: str, params: list) -> dict:
         if method == "eth_getBlockByNumber":
-            return {"result": self.block(*params)}
+            block = self.block(*params)
+            if not params[1]:
+                block["transactions"] = ["hash"] * len(self.block(params[0], True)["transactions"])
+            return {"result": block}
+        if method == "eth_getBlockReceipts":
+            sent = self.block(params[0], True)["transactions"]
+            return {"result": [{"to": tx["to"], "gasUsed": hex(self.gas.get(tx["to"], 50_000))} for tx in sent]}
+        if params[0] == fees.POOL:  # one TAO is a tenth of an ETH
+            return {"result": hex((7 << 160) + int((1e8) ** 0.5 * 2**96))}
         at = int(params[-1], 16)
         assert at in (START, FIRST), "state may only be read at the two fixed blocks"
         if method == "eth_getCode":
@@ -156,7 +167,49 @@ def test_only_the_right_contracts_are_open(world):
     assert [c["input"][:10] for c in top.calls[:2]] == ["0xaabbcc00", "0xaabbcc01"]
 
 
-def test_two_validators_get_the_same_board(world):
+def test_boards_from_before_the_rule_stay_as_they_were(world):
+    board = B.build_board(DAY, **SETUP)
+    assert board.digest == "736558327b134534aa6ba157df1ed2857bf32de0695da3f978e9253f423d1d8a"  # made by the code of December 24
+    assert board.prices is None and "burned" not in board._plain()["tasks"][0]
+
+
+def test_a_contract_is_worth_half_of_what_its_callers_burned(world, monkeypatch, tmp_path):
+    before, asked = {t.address: t.worth for t in B.build_board(DAY, **SETUP).tasks}, world.requests
+    monkeypatch.setattr(fees, "SINCE", DAY)
+    world.gas = {OPEN: 40_000, COPY: 10**7, CLONE: 10**7, address(0x43): 0}
+    board = B.build_board(DAY, keep=tmp_path, **SETUP)
+    after = {t.address: t for t in board.tasks}
+    assert board.prices == {"tao_per_eth": 10.0, "tao_per_coin": fees.TEST_COIN}
+    # Four callers and a plain transfer in every block. The copy of the code has another address, so its fees are its own.
+    assert after[OPEN].burned == pytest.approx(5 * 7_150 * 40_000 * world.base / 1e18, rel=0.01)
+    assert after[OPEN].worth == pytest.approx(fees.most(after[OPEN].burned * 1e18, board.prices), abs=1e-3)
+    assert after[OPEN].worth < before[OPEN]
+    assert after[address(0x31)].burned == pytest.approx(3 * 7_150 * 50_000 * world.base / 1e18, rel=0.01)  # through the proxy
+    assert after[address(0x33)].worth == before[address(0x33)]  # its callers burned more than it is worth
+    assert address(0x43) not in after  # nothing was burned
+    asked, first = world.requests, world.requests - asked
+    assert B.build_board(DAY, keep=tmp_path, **SETUP).digest == board.digest
+    assert world.requests - asked <= first - fees.PER_DAY  # what was burned is read once
+    board.save(tmp_path / "board.json")
+    assert B.Board.load(tmp_path / "board.json") == board
+    board.tasks[0].burned += 1
+    assert B.Board.load(tmp_path / "board.json").digest != board.digest
+
+
+def test_a_proxy_that_turns_back_and_forth_lends_its_fees_to_nobody():
+    points = {("0xa", "0x1"): 7, ("0xa", "0x2"): 7, ("0xb", "0x1"): 7, ("0xb", "0x2"): 8}
+
+    def state(calls):
+        return [f"0x{points[a, block]:064x}" for _, (a, slot, block) in calls]
+
+    reader = SimpleNamespace(state=state, ask_beacons=lambda beacons, block: [])
+    turns = {a: [([B.IMPLEMENTATION], address(7))] for a in ("0xa", "0xb")}
+    assert B.steady(reader, turns, ["0x1", "0x2"]) == {"0xa"} and B.steady(reader, turns, ["0x1"]) == {"0xa", "0xb"}
+
+
+@pytest.mark.parametrize("since", [None, DAY])
+def test_two_validators_get_the_same_board(world, monkeypatch, since):
+    monkeypatch.setattr(fees, "SINCE", since or fees.SINCE)
     one = B.build_board(DAY, **SETUP)
     world.moody, world.finalized = True, FIRST + 5000
     other = B.build_board(DAY, rpc_url="https://my-own-node.example", **SETUP)
