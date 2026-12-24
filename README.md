@@ -10,7 +10,8 @@ byte. Either it is the same program or it is not.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
 block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and one
-miner, and both are ours.
+miner, and both are ours. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** every seat, every
+answer, what it got and why. A second machine of ours judges everything again; it holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
 

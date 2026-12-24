@@ -66,6 +66,7 @@ MAX_UNSURE = 0.02
 RANDAO_SINCE = date(2026, 12, 23)
 OLDEST_SOLC = (0, 4, 22)
 PATIENCE = 180  # seconds one question may take, all tries together
+LARGEST = {"https://eth.drpc.org": 3, "https://eth-mainnet.public.blastapi.io": 20}  # questions these take at once; the others take all
 SOURCIFY = "https://sourcify.dev/server/v2/contract/1/"
 MIRROR = ("https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
           "?module=contract&action=getsourcecode&address=")
@@ -138,12 +139,17 @@ class Reader:
 
     def _batch(self, nodes: list[str], calls: list[tuple[str, list]]) -> list:
         body = [dict(jsonrpc="2.0", id=i, method=m, params=p) for i, (m, p) in enumerate(calls)]
+        done: list = []  # what one node has answered stays when the next one takes over
         end, pause, why = time.monotonic() + PATIENCE, 0.3, ""
         while time.monotonic() < end:
             url = nodes[0]
             try:
-                rows = {row["id"]: row for row in _http.post(url, json=body).json()}
-                return [_result(method, rows[i]) for i, (method, _) in enumerate(calls)]
+                while len(done) < len(body):
+                    part = body[len(done) :][: LARGEST.get(url, len(body))]
+                    rows = {row["id"]: row for row in _http.post(url, json=part, timeout=20).json()}  # some never answer
+                    done += [_result(ask["method"], rows[ask["id"]]) for ask in part]
+                    end, pause = time.monotonic() + PATIENCE, 0.3
+                return done
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as problem:
                 why = f"{url}: {problem!r}"
             with self.lock:
