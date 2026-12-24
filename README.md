@@ -8,10 +8,15 @@ byte. Either it is the same program or it is not.
 **[Film](https://nobosslab.com/missing-source/#film)** (two and a half minutes, plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
-**What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges each
-answer that comes in, sets the pay on chain and burns what nobody earned. From December 24, 2026 on we hand in one new
-exact answer a day from that board. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the
-contracts it has solved, every answer, what it got and why.
+**What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges the
+answers that come in for them, sets the pay on chain and burns what nobody earned.
+**[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the contracts it has solved, every answer, what
+it got and why.
+
+**What we hand in ourselves.** As of December 24, 2026: nothing new yet. Most contracts on the daily board guard other people's
+money or are somebody's private trading program, so we do not publish answers for them ourselves. A miner who is not us may, and
+is paid for it. Until one comes, the board stays unanswered. Instead we are going to order contracts whose makers asked in public
+for help with their source, and hand those in, one a day at most, each only once it is cleared.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
 block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
@@ -68,7 +73,7 @@ uv run missing audit
 It reads the promises, the orders and the weights from the test network, fetches the miners' files, and runs the validator's own
 code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. Exact
 answers take seconds. An answer that is not exact can take 25 minutes, so it is marked `not repeated` unless you add `--slow`.
-That also makes the boards again from Ethereum. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
+That also makes those boards again from Ethereum that set the price of a judged contract. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
 answers, the weights, the orders and both boards, all the same.
 
 ## Why a subnet
@@ -83,7 +88,7 @@ answers, the weights, the orders and both boards, all the same.
   June 2026, 26.2 million of it Truebit's. Attackers read bytecode with AI. The people who use these contracts cannot.
 - **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,165 different programs. 60 of them,
   each used by at least three people, had no source on Sourcify or Etherscan's mirror. That is one chain and one day. Our
-  validator's board of December 23 had 60 open contracts too, and the board of December 24 added 17 new ones.
+  validator's board of December 23 had 60 open contracts too, and the board of December 24 added 15 new programs.
 
 **Our own agent did 16 of 17. So why a market?** Because that was one supplier on one day, at about 3 USD of model time
 per contract (our estimate). A single supplier picks which contracts get read, names the price and can stop. Here the
@@ -178,7 +183,7 @@ uv run python -m missing.orders 0xCONTRACT 0.03 --netuid 763 --wallet W
 
 buys the subnet's coin for 0.03 TAO, burns it and names the contract. Without `--wallet` nothing is bought: it only says whether
 this contract can be ordered, what the order would be worth, and how much the coin's small pool takes at once (0.031 TAO on
-December 24, 2026).
+December 24, 2026). An order that opens a contract needs at least 5 coins, about 0.0045 TAO that day.
 
 Any contract can be ordered that has no public source and whose code names its Solidity compiler, also one that was deployed an
 hour ago and is on no board. It is open for 14 days, and whoever hands in the exact source first is paid. The result is public.
@@ -187,7 +192,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 128 tests, offline, about a minute
+uv run pytest            # 138 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

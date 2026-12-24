@@ -21,8 +21,11 @@ answer key.
 
 A validator that starts late makes the boards it missed, back to the subnet's first day (December 23, 2026). It gets the
 same ones with one exception: the mirror does not say when a source came in, so a contract whose source appeared there
-after the day itself is missing from a board made later. `missing audit` holds our boards against Ethereum again and
+after the day itself is missing from a board made later. `missing audit --slow` holds our boards against Ethereum again and
 names what differs.
+
+When a source of data is silent for hours, the board of the day comes late, and the others stay open. If it is still missing
+the next day, nothing new is judged until it is there, because an older board fixes prices. What was paid before still counts.
 
 ## How one answer is scored
 
@@ -39,7 +42,7 @@ names what differs.
 the hashes of the source text that solc appends, and the values of immutables, which the constructor filled in and
 which are read from the chain. If a program has ten thousand instructions and all agree, nobody has to be trusted.
 Assembly in such a source is fine as long as the original had it too. We see that it had not when solc's own table of
-functions stands in the chain's code and the source does not name those functions.
+functions stands in the chain's code, and the source does not name those functions but builds that table in assembly.
 
 **Behaviour.** For the hard cases. Both programs are put at the same address on a copy of Ethereum's state and get the
 same calls: real ones from the chain first, then a guided search for calls that reach new code. Compared are result,
@@ -236,6 +239,13 @@ reader may not be a friend. So:
 - A validator that starts late does not know what was paid for contracts that have closed since. Its weights differ
   from the others' for a week at most, as long as points count. It also reads back two weeks of orders first, which takes
   about a quarter of an hour.
+- The oldest open board sets the price. When it closes at midnight, a contract that is on a later board too gets that one's
+  price. Two validators that judge the same answer before and after such a midnight pay different amounts. The step is
+  largest from January 6 to 8, 2027, when the boards with the old worth close.
+- The mirror's missing date matters for orders too. If a maker publishes the source there after an order, a validator that
+  looks the order up later opens nothing. `missing audit` then says "public by now", not "differs".
+- Everything from Ethereum is read from public nodes, and one that lies is not noticed by the validator that asked it. Its
+  board then has another digest than everybody else's.
 - An order that names a proxy counts when a validator has looked it up. If the public nodes refuse one validator for half an hour, it
   can pay an answer from that time without the order.
 - One new miner can hold up others by about ten minutes a day, and each further registered seat by as much. A seat costs

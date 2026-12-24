@@ -11,7 +11,9 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 
 **Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
 each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and four
-miners are in it, all ours. **Nobody else has paid for an answer yet.** The one order on the chain is ours, to show how it works.
+miners are in it, all ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
+board has no new answers yet: most contracts on it guard other people's money or are private trading programs, so we do not publish
+answers for them ourselves. A miner who is not us may, and is paid for it.
 
 ## Next to other tools
 
@@ -52,7 +54,7 @@ already: ["when a hack happens, security researchers show up to decompile the at
 That report quotes lines of code. A decompiler gives lines that look right. We give lines that compile to the contract. For Truebit our agent needed two compiler runs and under 1 USD of model time (*estimate*), with a first report
 at hand.
 
-Since December 24, 2026 this user can order any contract without public source, also one that was drained an hour ago and is on no board.
+Since December 24, 2026 this user can order any Solidity contract without public source, also one that was drained an hour ago and is on no board.
 What still stands in the way: we have not spoken with one of these people yet, and nobody but us has ordered.
 
 ## What a mainnet subnet costs
@@ -94,8 +96,9 @@ cannot stop yet: a false comment in a right source gets full pay.
 - **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
   that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any contract, and the
   rule against planted contracts, from the board of December 26 on.
-- **January:** one new exact answer a day from the live board, open source. A second validator with its own seat. Ten talks with people who write
-  reports after attacks.
+- **From now on:** we order contracts whose makers asked in public for help with their source, and hand those in, one a day at most, each only
+  once it is cleared. As of December 24, 2026 none is handed in yet.
+- **January:** a second validator with its own seat. Ten talks with people who write reports after attacks.
 - **February:** the first miner who is not us, and the first order that is not ours. Every source shown without the miner's comments first, so
   that a false one has no place to stand.
 - **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
