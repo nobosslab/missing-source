@@ -21,9 +21,8 @@ from . import orders, wire
 from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
 from .score import Verdict
-from .validator import DAY, FIRST_DAY, OPEN_DAYS, SEED_DELAY, Validator
+from .validator import DAY, FIRST_DAY, OPEN_DAYS, PUBLISHED, SEED_DELAY, Validator
 
-PUBLISHED = "https://nobosslab.github.io/missing-source-answers"
 LOCKED = 1200  # blocks: new weights wait for the rate limit, then stay locked until an epoch ends
 TRIES = 3
 

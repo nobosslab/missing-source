@@ -237,9 +237,11 @@ reader may not be a friend. So:
 - A source that names all functions but fills them with assembly still gets full pay when every byte agrees. The verdict
   says how large the share of assembly is.
 - A validator that starts late does not know what was paid for contracts that have closed since. Its weights differ
-  from the others' for a week at most, as long as points count. It also reads back two weeks of orders first. The public node of
-  the test network gives only about 30 blocks a minute that are older than two days, so that can take up to two days. With a
-  node of your own (`--network ws://…`) it takes about a quarter of an hour.
+  from the others' for a week at most, as long as points count.
+- The public node of the test network gives only about 30 blocks a minute that are older than two days, so two weeks of them take
+  two days. A late validator therefore begins with the blocks in which another validator's published list names orders (`--orders-from`),
+  reads the amounts there itself, and searches all other blocks meanwhile. If the list left an order out, an answer judged in those two
+  days is paid without it. With a node of your own (`--network ws://…`) the search takes about a quarter of an hour.
 - The oldest open board sets the price. When it closes at midnight, a contract that is on a later board too gets that one's
   price. Two validators that judge the same answer before and after such a midnight pay different amounts. The step is
   largest from January 6 to 8, 2027, when the boards with the old worth close.

@@ -78,6 +78,12 @@ answers take seconds. An answer that is not exact can take 25 minutes, so it is 
 That also makes those boards again from Ethereum that set the price of a judged contract. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
 answers, the weights, the orders and both boards, all the same.
 
+Without Python on your machine, in a container that may write nothing but its own folder:
+
+```sh
+docker build -t missing-source . && docker run --rm --read-only --tmpfs /tmp --tmpfs /data:mode=1777,exec --cap-drop ALL -e HOME=/data missing-source missing.cli audit
+```
+
 ## Why a subnet
 
 - **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) got 42 of 600 contracts right, with one
@@ -173,10 +179,16 @@ The solver is any command that gets an address and leaves `answer.json`. Ours is
 uv run python -m missing.validator --netuid 763 --wallet W
 ```
 
-Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough, but the
-first start reads back two weeks of orders, and the public test node gives old blocks slowly: that can take up to two days. An exact answer
-costs about a second. One that is not exact took up to 25 minutes on public nodes. `docker compose up validator` runs it with the compiler
-shut in a container.
+Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU and no key for any service:
+public nodes are enough. Add `--dry` to watch without a wallet. An exact answer costs about a second. One that is not exact
+took up to 25 minutes on public nodes.
+
+The first start makes the boards of the last two weeks, about five minutes each. Orders it takes from the blocks that our
+published verdicts name, and reads what was burned there from the chain itself. All other blocks it searches meanwhile. That
+takes up to two days, because the public test node gives old blocks slowly. With `--orders-from ''` it searches them first and needs no
+list from us. On December 24, 2026 an empty machine came to its first weights in 11 minutes, with two boards.
+
+`docker compose up validator` runs it with the compiler shut in a container.
 
 ## Buy
 
@@ -195,7 +207,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 142 tests, offline, about a minute
+uv run pytest            # 144 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

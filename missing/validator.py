@@ -27,6 +27,7 @@ from functools import partial
 from pathlib import Path
 
 import bittensor as bt
+import httpx
 from eth_utils import to_checksum_address
 
 from . import orders, wire
@@ -53,6 +54,9 @@ FIRST_DAY = datetime.date(2026, 12, 23)  # the subnet opened (763 on the test ne
 MAX_STEPS, MAX_ANSWERS = 500, 10_000  # lists and answers read back per miner
 
 
+PUBLISHED = "https://nobosslab.github.io/missing-source-answers"  # what the subnet owner's validator says
+
+
 class NoBoard(Exception):
     """A board of an earlier day is missing. It fixes prices, so nothing can be judged without it."""
 
@@ -73,11 +77,12 @@ class Books:
         self.verdicts: list[dict] = []
         self.orders: list[dict] = []
         self.read_to = 0  # last block searched for orders
+        self.behind: list[int] | None = None  # first and last of the older blocks not searched yet, see read_orders
         if self.file.exists():
             kept = json.loads(self.file.read_text())
             self.ledger = Ledger(kept["worth"], kept["best"], [Payment(**p) for p in kept["payments"]], set(kept["settled"]))
             self.entries = {e["digest"] + e["hotkey"]: Entry(**e) for e in kept["entries"]}
-            for name in ("notes", "strikes", "trouble", "looked", "spent", "spent_on", "verdicts", "orders", "read_to"):
+            for name in ("notes", "strikes", "trouble", "looked", "spent", "spent_on", "verdicts", "orders", "read_to", "behind"):
                 setattr(self, name, kept.get(name, getattr(self, name)))
 
     def save(self) -> None:
@@ -87,14 +92,14 @@ class Books:
             "worth": self.ledger.worth, "best": self.ledger.best, "payments": [asdict(p) for p in self.ledger.payments],
             "settled": sorted(self.ledger.settled), "entries": [asdict(e) for e in self.entries.values()],
             "notes": self.notes, "strikes": self.strikes, "trouble": self.trouble, "looked": self.looked,
-            "spent": self.spent, "spent_on": self.spent_on, "verdicts": self.verdicts[-5000:], "orders": self.orders, "read_to": self.read_to,
+            "spent": self.spent, "spent_on": self.spent_on, "verdicts": self.verdicts[-5000:], "orders": self.orders, "read_to": self.read_to, "behind": self.behind,
         }))
         os.replace(part, self.file)
 
 
 class Validator:
     def __init__(self, netuid: int, network: str, wallet, folder: Path, *, local: bool = False, board: Board | None = None,
-                 offline_state: bool = False, say=print):
+                 offline_state: bool = False, orders_from: str = "", say=print):
         self.netuid, self.network, self.wallet, self.folder, self.local = netuid, network, wallet, Path(folder), local
         self.books, self.fixed_board, self.offline_state, self.say = Books(self.folder), board, offline_state, say
         self.tasks: dict[str, tuple[Task, Block, int]] = {}  # what is open, at which state, and the order that opened it (its block)
@@ -103,6 +108,7 @@ class Validator:
         self.absent: set[str] = set()  # answers whose file was not there when we last looked
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
         self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
+        self.orders_from, self.searching = orders_from, None  # who tells a late validator where to look first, and the search of the rest
         self.maker, self.making = ThreadPoolExecutor(1), None  # boards that are missing, being made
         self.programs: dict[str, str] = {}  # address -> its program, for boards that do not name it
         self.now, self.hurry = 0, False
@@ -186,7 +192,19 @@ class Validator:
 
     async def read_orders(self, chain, now: int, born: int) -> None:
         """A validator that starts late reads back as far as an order counts, or to the block in which the subnet was `born`,
-        once. In small steps, because old blocks come slowly (wire.FREE), and what was read stays read."""
+        once. In small steps, because old blocks come slowly (wire.FREE), and what was read stays read.
+
+        Two weeks of them take a public node two days. So a validator that has another one's list begins with the blocks
+        named there, and searches the others while it already works (search_behind). It believes the list nothing but the
+        numbers of the blocks. An order that was left out there lifts a price as soon as it is found."""
+        start = max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, born)
+        if self.orders_from and not self.books.behind and now - start > wire.FREE and (named := await asyncio.to_thread(self.named)) is not None:
+            end, found = now - wire.FREE, []
+            for block in sorted({block for block in named if start <= block <= end}):
+                found += [order async for order in orders.read(chain, self.netuid, block, block)]
+            self.say(f"{len(found)} orders from the blocks that {self.orders_from} names. Blocks {start:,} to {end:,} are searched meanwhile")
+            self.books.orders += found
+            self.books.behind, self.books.read_to = [start, end], end
         while (start := max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, born)) <= now:
             end = min(start + STEP - 1, now)
             if (now - end) // DAY < (now - start) // DAY:
@@ -196,6 +214,30 @@ class Validator:
                 self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
             self.books.orders += found
             self.books.read_to = end
+
+    def named(self) -> list[int] | None:
+        """The blocks in which another validator found orders. None when its list cannot be had."""
+        from .audit import get  # audit is built on this file, so it cannot stand at the top
+
+        try:
+            return [int(order["block"]) for order in json.loads(get(self.orders_from, "verdicts/one.json") or "")["orders"]][:1000]
+        except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as problem:
+            self.say(f"no list of orders from {self.orders_from}, so all blocks are searched first: {type(problem).__name__}")
+            return None
+
+    async def search_behind(self) -> None:
+        """The blocks that read_orders left out, the youngest first, over a connection of its own. The oldest fall out of
+        the two weeks meanwhile."""
+        async with bt.Subtensor(self.network) as chain:
+            while (first := max(self.books.behind[0], self.now - OPEN_DAYS * DAY + 1)) <= (last := self.books.behind[1]):
+                known, start = {order["block"] for order in self.books.orders}, max(first, last - 19)
+                for order in [o async for o in orders.read(chain, self.netuid, start, last)]:
+                    if order["block"] not in known:
+                        self.books.orders.append(order)
+                        self.say(f"an order that {self.orders_from} did not name: {order['contract'][:10]}, block {order['block']:,}")
+                self.books.behind[1] = start - 1
+        self.books.behind = None
+        self.say("all blocks are searched for orders")
 
     async def look_up(self) -> None:
         """Contracts that buyers named and that are on no board. A slow service holds up nobody else."""
@@ -470,6 +512,10 @@ class Validator:
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
             for hotkey in members))
         await self.read_orders(chain, now, graph.network_registered_at)
+        if self.books.behind and (not self.searching or self.searching.done()):
+            if self.searching and (problem := self.searching.exception()):
+                self.say(f"searching older blocks for orders again after {type(problem).__name__}: {str(problem)[:120]}")
+            self.searching = asyncio.create_task(self.search_behind())
         try:
             await asyncio.to_thread(self.open_tasks)
         except (NoBoard, RuntimeError) as problem:  # or no node gives a contract's code; what was paid before still counts
@@ -538,12 +584,14 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=Path("data/validator"))
     parser.add_argument("--board", type=Path, help="use this board instead of today's (for tests)")
     parser.add_argument("--every", type=float, default=120.0, help="seconds between rounds")
+    parser.add_argument("--orders-from", default=PUBLISHED, metavar="URL",
+                        help="a validator that starts late begins with the orders this one published; '' = search all blocks first")
     parser.add_argument("--rounds", type=int, help="stop after so many rounds")
     parser.add_argument("--dry", action="store_true", help="judge and count, but set no weights")
     parser.add_argument("--local", action="store_true", help="allow answers from this machine (private chain only)")
     args = parser.parse_args()
     wallet = bt.Wallet(name=args.wallet, hotkey=args.hotkey, path=os.path.expanduser(args.wallet_path))
-    validator = Validator(args.netuid, args.network, wallet, args.data, local=args.local,
+    validator = Validator(args.netuid, args.network, wallet, args.data, local=args.local, orders_from=args.orders_from,
                           board=Board.load(args.board) if args.board else None,
                           say=lambda text: print(time.strftime("%H:%M:%S", time.gmtime()), text, flush=True))
     asyncio.run(validator.run(args.every, args.rounds, args.dry))

@@ -307,6 +307,63 @@ def test_orders_are_searched_from_the_subnets_birth_and_what_was_read_stays_read
     assert asked == [199_000, 199_300, 199_600, 199_600, 199_900]
 
 
+def test_a_late_validator_begins_with_the_orders_another_one_names_and_finds_what_that_one_left_out(world, monkeypatch, tmp_path):
+    """The list is believed nothing but numbers of blocks: what was burned there is read from the chain."""
+    from missing import validator
+
+    named, hidden = {"contract": answer("truebit")["address"].lower(), "alpha": 50.0, "block": 150_000}, {
+        "contract": answer("klik-router")["address"].lower(), "alpha": 70.0, "block": 120_000}
+    world.wishes += [named, hidden]
+    (tmp_path / "verdicts").mkdir()
+    (tmp_path / "verdicts/one.json").write_text(json.dumps({"orders": [
+        {**named, "alpha": 9999.0}, {"contract": "0x" + "11" * 20, "alpha": 5000.0, "block": 160_000}]}))
+    said, asked, reading, go = [], [], orders.read, asyncio.Event()
+
+    async def read(chain, netuid, first, last):
+        asked.append((first, last))
+        async for order in reading(chain, netuid, first, last):
+            yield order
+
+    class Subtensor:
+        def __init__(self, network):
+            pass
+
+        async def __aenter__(self):
+            await go.wait()
+            return world.chain
+
+        async def __aexit__(self, *_):
+            pass
+
+    monkeypatch.setattr(orders, "read", read)
+    monkeypatch.setattr(validator.bt, "Subtensor", Subtensor)
+    world.chain.now = 200_000
+    it = Validator(2, "", None, world.books, local=True, board=world.board, orders_from=str(tmp_path), say=said.append)
+
+    async def rounds():
+        await it.round(world.chain)
+        assert [(o["block"], o["alpha"]) for o in it.books.orders] == [(150_000, 50.0)]  # at once, with the chain's amount
+        assert it.books.read_to == 200_000 and it.books.behind == [200_000 - OPEN_DAYS * DAY + 1, 200_000 - wire.FREE]
+        go.set()
+        await it.searching
+
+    asyncio.run(rounds())
+    assert [o["block"] for o in it.books.orders] == [150_000, 120_000] and it.books.behind is None
+    assert sum("did not name" in text for text in said) == 1
+    searched = sorted(pair for pair in asked if pair not in [(150_000, 150_000), (160_000, 160_000)])
+    assert searched[0][0] == 200_000 - OPEN_DAYS * DAY + 1 and searched[-1][1] == 200_000
+    assert all(before[1] + 1 == after[0] for before, after in zip(searched, searched[1:]))
+
+
+def test_without_that_list_a_late_validator_searches_all_blocks_first(world, tmp_path):
+    world.wishes.append({"contract": answer("truebit")["address"].lower(), "alpha": 50.0, "block": 150_000})
+    world.chain.now, said = 200_000, []
+    it = Validator(2, "", None, world.books, local=True, board=world.board, orders_from=str(tmp_path / "nothing"), say=said.append)
+    asyncio.run(it.round(world.chain))
+    assert len(it.books.orders) == 1 and it.books.behind is None and it.searching is None
+    assert any("all blocks are searched first" in text for text in said)
+
+
 def test_ordering_from_yourself_loses_money():
     burned = 1000.0
     pay = points(burned) / FLOOR * MINERS_WEEK  # the most it can bring, when nobody else earns
