@@ -103,6 +103,13 @@ def dispatch(code: bytes) -> dict[str, int]:
     return found
 
 
+def has_table(code: bytes) -> bool:
+    """Whether solc made the dispatcher: its own begins by asking if the call data is shorter than an id. A dispatcher
+    that somebody wrote by hand in a fallback function does not."""
+    start = [op.code for op in ops(code[:64])[:16]]
+    return (0x36, 0x10) in zip(start, start[1:])  # CALLDATASIZE LT
+
+
 def selectors(code: bytes) -> list[str]:
     """The four-byte names of the public functions, read from the dispatcher."""
     return list(dispatch(code))

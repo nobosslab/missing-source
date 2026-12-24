@@ -12,12 +12,13 @@ from pathlib import Path
 
 from .behaviour import Bench, Call, Effort, Prober, find_cast, trial
 from .build import Built, Rejected, Trouble, build
+from .bytecode import dispatch, has_table, solc_version
 from .compare import compare, with_immutables
 from .state import Node
 
 BEHAVIOUR = 0.5  # the most an answer can earn that behaves the same but is not the same program
 OTHER = "not the same program"  # it compiles, but to other bytes; how much of it is right only the long check can tell
-FREE_ASSEMBLY = 0.1  # a copy of the bytecode dressed up as inline assembly helps no reader
+FREE_ASSEMBLY = 0.1  # more of it costs points: bytecode dressed up as inline assembly helps no reader
 
 
 @dataclass
@@ -37,17 +38,28 @@ def plainness(assembly: float) -> float:
     return 1.0 if assembly <= FREE_ASSEMBLY else max(0.0, 1 - (assembly - FREE_ASSEMBLY) / (1 - FREE_ASSEMBLY))
 
 
+def hidden(built: Built, code: bytes) -> int:
+    """Functions that solc's own table on the chain has and this source does not name. To compile to the same bytes the
+    source must then have that table as assembly, and the original had none: solc writes the table only for functions."""
+    return len(dispatch(code).keys() - built.selectors.keys()) if has_table(code) else 0
+
+
 def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | None = None, seed: str = "",
           calls: list[Call] = (), state: Path | None = None, offline: bool = False, effort: Effort = Effort()) -> Verdict:
     """`code` is what the chain holds at answer["address"]. Without `block` only an exact answer can score."""
+    version = solc_version(code)
+    if version and version != answer.get("compiler"):
+        return Verdict(0.0, why=f"the compiler was solc {version}, as the chain's code says itself")
     try:
         built = build(answer)
     except Rejected as problem:
         return Verdict(0.0, why=str(problem))
     match = compare(built, code)
-    if match.exact:  # assembly is fine here: the original had it too
-        return Verdict(1.0, True, 1.0, round(built.assembly, 4), "the same program")
     plain = plainness(built.assembly)
+    if match.exact:
+        if count := hidden(built, code):
+            return Verdict(round(plain, 6), True, 1.0, round(built.assembly, 4), f"the same program, but {count} functions are only in its assembly")
+        return Verdict(1.0, True, 1.0, round(built.assembly, 4), "the same program")  # any assembly in it the original had too
     if block is None or state is None:
         return Verdict(0.0, assembly=round(built.assembly, 4), why=OTHER)
     return _by_behaviour(built, answer, code, plain, at or answer["address"], block, seed, calls, state, offline, effort)

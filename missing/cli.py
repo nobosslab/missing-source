@@ -14,6 +14,7 @@ from .bytecode import listing, solc_version, split_metadata
 from .chain import code_at
 from .compare import compare
 from .names import Names, canonical, function_id, invent, spell
+from .score import hidden
 
 
 def _code(address: str, folder: Path) -> bytes:
@@ -53,7 +54,7 @@ def check(args) -> None:
     answer = json.loads(Path(args.answer).read_text())
     chain = _code(answer["address"], args.data)
     if (version := solc_version(chain)) and version != answer.get("compiler"):
-        print(f"the chain's code was made by solc {version}, not by {answer.get('compiler')}: change that first")
+        print(f"the chain's code was made by solc {version}, not by {answer.get('compiler')}: change that first, or it counts nothing")
     try:
         built = build(answer)
     except (Rejected, Trouble) as problem:
@@ -64,6 +65,8 @@ def check(args) -> None:
     if match.immutables:
         print("immutables:", json.dumps(match.immutables))
     if match.exact:
+        if count := hidden(built, chain):
+            print(f"{count} functions of the original are only in your assembly. That costs points: write them as functions.")
         print("Now read your comments and names once more: this check cannot see a wrong one. Mark every guess as a guess.")
         return
     _explain(args, answer, chain, built.selectors)

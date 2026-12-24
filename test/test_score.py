@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from missing.build import Trouble, build
+from missing.bytecode import ops, solc_version, split_metadata
 from missing.score import judge, judge_apart
 
 HERE = Path(__file__).parent
@@ -60,9 +61,59 @@ def test_bad_answers_are_turned_down(broken, why):
 def test_a_source_cannot_read_the_validators_files(version, path):
     answer, code = example("fake-usdc")
     text = f'pragma solidity {version}; import "{path}"; contract A {{}}'
-    verdict = judge(answer | {"sources": {"Main.sol": text}, "contract": "Main.sol:A", "compiler": version, "settings": {}}, code)
+    answer |= {"sources": {"Main.sol": text}, "contract": "Main.sol:A", "compiler": version, "settings": {}}
+    verdict = judge(answer, split_metadata(code)[0])  # without the note that names the right compiler
     assert verdict.score == 0 and "ParserError: Source" in verdict.why and "localhost" not in verdict.why
     assert "Expected pragma" not in verdict.why  # that would be the compiler reading the file
+
+
+def transcribed(code):
+    """One line of raw assembly for each instruction, as a program can write it without understanding anything. Compilers
+    before 0.5 allow that. After each jump the stack must look the same to them, hence the filling."""
+    takes = dict.fromkeys("ADD MUL SUB DIV EXP LT GT EQ AND KECCAK256 MSTORE SSTORE JUMPI REVERT RETURN".split(), 2) \
+        | dict.fromkeys("ISZERO NOT CALLDATALOAD MLOAD SLOAD POP JUMP".split(), 1) | {"CALL": 7, "RETURNDATACOPY": 3}
+    gives_none = {"MSTORE", "SSTORE", "JUMPI", "REVERT", "RETURN", "POP", "JUMP", "RETURNDATACOPY", "JUMPDEST", "STOP"}
+    program, lines, height = ops(split_metadata(code)[0])[3:-1], [], 0  # the compiler adds the first three and the last itself
+    places = {op.at for op in program if op.name == "JUMPDEST"}
+    for op in program:
+        number = int.from_bytes(op.push, "big")
+        if op.push:
+            lines.append(f"l{number}" if number in places and len(op.push) == 2 else hex(number))
+        else:
+            lines.append(f"l{op.at}:" if op.name == "JUMPDEST" else op.name.lower())
+        height += 0 if op.name.startswith("SWAP") else (op.name not in gives_none) - takes.get(op.name, 0)
+        if op.name in ("JUMP", "STOP", "RETURN", "REVERT"):
+            lines += ["pop"] * (height - 60) + ["0"] * (60 - height)
+            height = 60
+    return "contract A { function() external payable { assembly {\n" + "\n".join([*lines, *["pop"] * height]) + "\n} } }"
+
+
+def test_bytecode_written_down_as_assembly_earns_next_to_nothing():
+    text = """contract A { mapping(address => uint) paid; address owner = msg.sender;
+        function pay() external payable { require(msg.value > 1 ether); paid[msg.sender] += msg.value; }
+        function take(uint n) external { require(msg.sender == owner); msg.sender.transfer(n); } }"""
+    answer = {"address": "0x0", "compiler": "0.4.26", "contract": "A.sol:A", "sources": {"A.sol": text}, "settings": {}}
+    code = build(answer).code
+    assert judge(answer, code).score == 1
+    verdict = judge(answer | {"sources": {"A.sol": transcribed(code)}}, code)
+    assert verdict.exact and verdict.score < 0.02 and "2 functions are only in its assembly" in verdict.why
+
+
+def test_only_the_compiler_that_the_code_names_counts():
+    """So the trick above ends with 0.5: a compiler that writes its name into the code (from 0.5.9 on) knows no raw jumps."""
+    answer, code = example("truebit")
+    assert solc_version(code) == "0.6.10"
+    verdict = judge(answer | {"compiler": "0.4.26", "sources": {"Main.sol": transcribed(code)}, "contract": "Main.sol:A"}, code)
+    assert verdict.score == 0 and "compiler was solc 0.6.10" in verdict.why
+
+
+def test_a_dispatcher_that_was_assembly_in_the_original_may_be_assembly():
+    text = """contract A { fallback() external payable { assembly {
+        switch shr(224, calldataload(0)) case 0x4fd9efc4 { sstore(0, caller()) } case 0x1b9265b8 { mstore(0, sload(0)) return(0, 32) }
+        default { revert(0, 0) } } } }"""
+    answer = {"address": "0x0", "compiler": "0.8.24", "contract": "A.sol:A", "sources": {"A.sol": text}, "settings": {}}
+    verdict = judge(answer, build(answer).code)
+    assert verdict.score == 1 and verdict.assembly > 0.5
 
 
 def test_hashes_of_created_contracts_do_not_matter():
