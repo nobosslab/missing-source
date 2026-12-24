@@ -22,7 +22,7 @@ import os
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
 
@@ -31,7 +31,7 @@ from eth_utils import to_checksum_address
 
 from . import orders, wire
 from .behaviour import Call
-from .board import Board, build_board
+from .board import Block, Board, NothingToSolve, Task, build_board, look_up
 from .chain import code_at, old
 from .ledger import Entry, Ledger, Payment, points
 from .score import BEHAVIOUR, OTHER, Verdict, judge, judge_apart
@@ -41,7 +41,9 @@ PROVEN, NEWCOMERS = 300, 120  # seconds of a round for looks: at answers of mine
 LOOKS = 600  # seconds of looks a day in which a miner's new answers hold their place; what comes later may be overtaken
 CHECKS = 10  # answers of one miner that hold their place while they wait for the long check
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
-WALK = 60  # seconds a round waits for the miners' lists; a slower one is read on meanwhile
+WALK = 60  # seconds a round waits for the miners' lists, and for contracts that buyers named; the slower ones go on meanwhile
+OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 20 questions to public nodes
+AGAIN = 150  # blocks until a contract is looked up again that could not be read
 WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
 STRIKES = 5  # useless answers in a row, after which a miner waits a day
 DAY = 7200
@@ -90,11 +92,12 @@ class Validator:
                  offline_state: bool = False, say=print):
         self.netuid, self.network, self.wallet, self.folder, self.local = netuid, network, wallet, Path(folder), local
         self.books, self.fixed_board, self.offline_state, self.say = Books(self.folder), board, offline_state, say
-        self.tasks: dict[str, tuple] = {}
+        self.tasks: dict[str, tuple[Task, Block, int]] = {}  # what is open, at which state, and the order that opened it (its block)
         self.walks: dict[str, asyncio.Task] = {}  # hotkey -> its lists, being read
         self.readers = ThreadPoolExecutor(8)  # for the lists only, so that slow servers do not take the threads of the looks
         self.absent: set[str] = set()  # answers whose file was not there when we last looked
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
+        self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
         self.now, self.hurry = 0, False
         # Only on the main network the coin has a price that means anything (fees.py).
         self.coin_price = partial(orders.coin_price, network, netuid) if network == "finney" else None
@@ -120,31 +123,89 @@ class Validator:
                     self.say(f"today's board has to wait, the others stay open: {str(problem)[:160]}")
         return [Board.load(file) for day in reversed(days) if (file := folder / f"{day}.json").exists()]
 
-    def worth(self, entry: Entry) -> float:
-        """An order counts for answers that nobody can have judged before it. When this validator came to judge them does
-        not matter, or two of them would pay different amounts."""
-        late = sum(points(o["alpha"]) for o in self.books.orders if o["contract"] == entry.contract and o["block"] > entry.block + SEED_DELAY)
-        return self.books.ledger.worth[entry.contract] - late
-
     def open_tasks(self) -> None:
-        """The oldest open board that shows a contract fixes its price and its state; what buyers burned is added. So the
-        price follows from the open boards and the orders alone, for a validator that starts today too."""
-        tasks, worth, programs = {}, {}, {}
+        """Everything on the open boards, at the price and the state of the oldest one that shows it, and everything that a
+        buyer named, for as many days. So it follows from the boards and the orders alone, for a validator that starts
+        today too. What opened a contract first fixes its state."""
+        tasks, programs = {}, {}
         for board in self.boards():
             for task in board.tasks:
                 contract = task.address.lower()
                 if contract in tasks or task.program and programs.setdefault(task.program, contract) != contract:
                     continue  # the same program is open already
-                tasks[contract], worth[contract] = (task, board.block), task.worth
-        for order in self.books.orders:
-            if order["contract"] in tasks:
-                worth[order["contract"]] += points(order["alpha"])
-                order["counted"] = True
-        self.books.ledger.worth.update(worth)
-        # A contract closes with the last board that shows it, but what was looked at before is still settled.
+                tasks[contract] = task, board.block, 0
+        for order in self.fresh_orders():
+            if order["contract"] not in tasks and (opens := order.get("opens")):
+                task, block = Task(**opens["task"]), Block(**opens["block"])
+                there = tasks.get(task.address)
+                if not there or block.timestamp < there[1].timestamp:
+                    tasks[task.address] = replace(task, worth=there[0].worth if there else 0.0), block, order["block"]
+        # A contract closes with the last board or order that names it, but what was looked at before is still settled.
         waits = {e.contract for e in list(self.books.entries.values())
                  if e.digest in self.books.looked and self.books.ledger.best.get(e.contract, 0) < 1}
         self.tasks = {contract: task for contract, task in self.tasks.items() if contract in waits} | tasks
+        for contract, (task, *_) in tasks.items():
+            self.books.ledger.worth[contract] = task.worth + sum(points(o["alpha"]) for o in self.fresh_orders() if self.meant(o) == contract)
+
+    def fresh_orders(self) -> list[dict]:
+        return [order for order in self.books.orders if order["block"] > self.now - OPEN_DAYS * DAY]
+
+    def meant(self, order: dict) -> str | None:
+        """The contract an order counts for: the one it names, or the program behind it when that is a proxy."""
+        if order["contract"] in self.tasks:
+            return order["contract"]
+        return order["opens"]["task"]["address"] if order.get("opens") else None
+
+    def worth(self, entry: Entry) -> float:
+        """What a perfect answer brings. An order counts for all answers that nobody can have judged before it stood there.
+        When this validator came to judge them does not matter, or two of them would pay different amounts."""
+        task, _, opened = self.tasks[entry.contract]
+        since = max(entry.block, opened)
+        return task.worth + sum(points(o["alpha"]) for o in self.books.orders
+                                if since - OPEN_DAYS * DAY < o["block"] <= since + SEED_DELAY and self.meant(o) == entry.contract)
+
+    async def read_orders(self, chain, now: int) -> None:
+        """A validator that starts late reads back as far as an order counts: a quarter of an hour, once."""
+        while (start := max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, 1)) <= now:
+            end = min(start + DAY - 1, now)
+            if end < now:
+                self.say(f"reading the orders of the last {(now - start) // DAY + 1} days")
+            found = [order async for order in orders.read(chain, self.netuid, start, end)]
+            for order in found:
+                self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
+            self.books.orders += found
+            self.books.read_to = end
+
+    async def look_up(self) -> None:
+        """Contracts that buyers named and that are on no board. A slow service holds up nobody else."""
+        def ask(wanted: list[dict]) -> list[tuple[dict, dict]]:
+            found = []
+            for order in wanted:
+                try:
+                    task, block = look_up(order["contract"], order["time"])
+                    found.append((order, {"opens": {"task": asdict(task), "block": asdict(block)}}))
+                    self.say(f"open for a buyer: {order['contract'][:10]}")
+                except NothingToSolve as problem:
+                    found.append((order, {"opens": None, "why": str(problem)}))
+                    self.say(f"the order for {order['contract'][:10]} opens nothing: {problem}")
+                except Exception as problem:
+                    found.append((order, {"again": now + AGAIN}))
+                    self.say(f"{order['contract'][:10]} cannot be looked up now: {str(problem)[:120]}")
+            return found
+
+        now = self.now
+        if not self.asking:
+            wanted = [o for o in self.fresh_orders() if "opens" not in o and o["alpha"] >= orders.LEAST and "time" in o
+                      and o["contract"] not in self.tasks and o.get("again", 0) <= now]
+            if not wanted:
+                return
+            self.asking = asyncio.create_task(asyncio.to_thread(ask, sorted(wanted, key=lambda o: -o["alpha"])[:OPENINGS]))
+        await asyncio.wait({self.asking}, timeout=WALK)
+        if self.asking.done():
+            for order, news in self.asking.result():
+                order.update(news)
+            self.asking = None
+            await asyncio.to_thread(self.open_tasks)
 
     async def read_notes(self, chain, found: dict[str, tuple[str, int]]) -> None:
         """`found` is hotkey -> (text, block of the commitment). All miners are read at the same time, one file each."""
@@ -221,8 +282,12 @@ class Validator:
         return self.books.spent.setdefault(hotkey, [0.0, 0.0])
 
     def proven(self) -> set[str]:
-        """Miners who were paid before. A new name costs little, so all the others share one limit."""
-        return {payment.hotkey for payment in self.books.ledger.payments}
+        """Miners who have earned a point. A new name costs little, so all the others share one limit. Whoever wants to
+        earn that point with an order of his own has to burn 83 coins."""
+        earned = Counter()
+        for payment in self.books.ledger.payments:
+            earned[payment.hotkey] += payment.points
+        return {hotkey for hotkey, points in earned.items() if points >= 1}
 
     async def look_through(self, chain, now: int) -> None:
         """Look once at everything new. What does not fit into this round's time comes in the next, which starts at once."""
@@ -262,7 +327,7 @@ class Validator:
             self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {str(problem)[:120]}")
             self.absent.add(self.key(entry))
             return
-        task, block = self.tasks[entry.contract]
+        task, block, _ = self.tasks[entry.contract]
         try:
             verdict = judge(answer, self.code(task.address, block.number))
         except Exception as problem:
@@ -343,7 +408,7 @@ class Validator:
 
     def check(self, entry: Entry, seed: str) -> Verdict:
         """The long check. It writes nothing into the books, because rounds go on meanwhile."""
-        task, block = self.tasks[entry.contract]
+        task, block, _ = self.tasks[entry.contract]
         header = old("eth_getBlockByNumber", hex(block.number), False)
         calls = [Call(to_checksum_address(c["caller"]), bytes.fromhex(c["input"][2:]), int(c["value"])) for c in task.calls]
         return judge_apart(self.fetch(entry), self.code(task.address, block.number), LONGEST, at=task.at, block=header, seed=seed,
@@ -378,12 +443,9 @@ class Validator:
         notes = await asyncio.gather(*(
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
             for hotkey in members))
-        start = max(self.books.read_to + 1, now - DAY + 1)
-        async for order in orders.read(chain, self.netuid, start, now):
-            self.books.orders.append(order)
-            self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
-        self.books.read_to = now
+        await self.read_orders(chain, now)
         await asyncio.to_thread(self.open_tasks)
+        await self.look_up()
         await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
         await self.look_through(chain, now)
         self.settle(now)

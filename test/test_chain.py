@@ -44,3 +44,12 @@ def test_a_block_is_found_by_its_time():
         return [await wire.block_at(chain, moment, head) for moment in (1_798_070_400, 1_798_070_401)]
     first, second = ask(find)
     assert first <= second <= first + 1
+
+
+def test_the_first_order_is_read_with_its_time_and_the_pool_with_its_size():
+    async def look(chain):
+        found = [order async for order in orders.read(chain, NETUID, 8_732_080, 8_732_090)]
+        return found, await orders.fits(chain, NETUID)
+    found, room = ask(look)
+    assert [(o["contract"], round(o["alpha"], 2), o["block"]) for o in found] == [("0xdfa8ead9129d2053f307e9370570a33118619ea0", 35.08, 8_732_086)]
+    assert 1_798_070_400 < found[0]["time"] < 1_798_070_400 + 86_400 and room > 0.005

@@ -74,6 +74,7 @@ class World:
         }
         self.burst = B.choose(self.hash(FIRST), START + 1, FIRST, 20)[7]
         self.finalized, self.requests, self.moody = FIRST + 100, 0, False
+        self.fixed = START, FIRST
         self.gas, self.base = {}, 50_000_000  # 50,000 gas a call where nothing else is said, at 0.05 gwei
 
     @staticmethod
@@ -105,7 +106,7 @@ class World:
         if params[0] == fees.POOL:  # one TAO is a tenth of an ETH
             return {"result": hex((7 << 160) + int((1e8) ** 0.5 * 2**96))}
         at = int(params[-1], 16)
-        assert at in (START, FIRST), "state may only be read at the two fixed blocks"
+        assert at in self.fixed, "state may only be read at the fixed blocks"
         if method == "eth_getCode":
             code = b"" if params[0] in self.young and at == START else self.code.get(params[0], b"")
             return {"result": "0x" + code.hex()}
@@ -195,6 +196,22 @@ def test_a_contract_is_worth_half_of_what_its_callers_burned(world, monkeypatch,
     assert B.Board.load(tmp_path / "board.json") == board
     board.tasks[0].burned += 1
     assert B.Board.load(tmp_path / "board.json").digest != board.digest
+
+
+def test_a_buyer_may_name_any_contract_without_public_source(world):
+    moment, world.fixed = MIDNIGHT + 12 * 40 + 4.5, [FIRST + 40]  # an order stands between two Ethereum blocks; the state is that of the next
+    task, block = B.look_up(address(0x51), moment)  # younger than any board would take
+    assert block.number == FIRST + 40 and (task.address, task.solc, task.worth, task.calls) == (address(0x51), "0.8.24", 0.0, [])
+    task, _ = B.look_up(PROXY, moment)
+    assert (task.address, task.at) == (address(0x31), PROXY)
+    for named, why in ((address(0x41), "public already"), (address(0x57), "compiler"), (address(0x77), "no contract")):
+        with pytest.raises(B.NothingToSolve, match=why):
+            B.look_up(named, moment)
+    with pytest.raises(RuntimeError, match="not final yet"):
+        B.look_up(OPEN, MIDNIGHT + 12 * 101)
+    world.broken = {OPEN}
+    with pytest.raises(RuntimeError, match="no clear answer"):
+        B.look_up(OPEN, moment)
 
 
 def test_a_proxy_that_turns_back_and_forth_lends_its_fees_to_nobody():

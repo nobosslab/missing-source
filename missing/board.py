@@ -429,7 +429,7 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         counts["addresses called"] = len(called)
         say(f"{counts['calls']} calls to {len(called)} addresses, reading their code")
 
-        solcs = {str(v) for v in _versions()}
+        solcs = _versions()
         groups: dict[bytes, Group] = {}
         shapes: dict[bytes, bytes] = {}
         running = follow(reader, called, old, now, turns)
@@ -437,8 +437,7 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
             counts["with code"] += bool(code)
             counts["proxies"] += address not in ("", a)
             counts["proxies changed"] += not address
-            version = solc_version(code)
-            if not version or version not in solcs or tuple(map(int, version.split("."))) < OLDEST_SOLC:
+            if not known_compiler(code, solcs):
                 continue
             counts["with a solc version"] += 1
             if code not in shapes:
@@ -506,10 +505,38 @@ def has_source(group: Group, before: int) -> bool | None:
     return None if None in answers else False
 
 
-def _versions() -> list:
+def known_compiler(code: bytes, solcs: set[str]) -> bool:
+    version = solc_version(code)
+    return version in solcs and tuple(map(int, version.split("."))) >= OLDEST_SOLC
+
+
+class NothingToSolve(Exception):
+    """An order cannot open this contract. The message says why."""
+
+
+def look_up(address: str, moment: float) -> tuple[Task, Block]:
+    """The contract that a buyer named, as it was in the first final Ethereum block after his order. Its worth is his
+    order alone, so it has none here: with the points for users and size an order would be the cheap way to plant."""
+    with ThreadPoolExecutor(4) as pool:
+        reader = Reader(None, pool)
+        block = reader.first_block(math.ceil(moment))
+        program, code = follow(reader, [address], hex(block.number), hex(block.number))[address]
+    if not code:
+        raise NothingToSolve("there is no contract at this address")
+    if not known_compiler(code, _versions()):
+        raise NothingToSolve("its code does not name a Solidity compiler that we have")
+    public = published(program, block.timestamp)
+    if public:
+        raise NothingToSolve("its source is public already")
+    if public is None:
+        raise RuntimeError("the services that keep sources gave no clear answer")
+    return Task(program, address, 0, len(live_code(code)), len(code), solc_version(code), 0.0), block
+
+
+def _versions() -> set[str]:
     for pause in (1, 3, 10, 30, 60, 0):
         try:
-            return solcx.get_installable_solc_versions()
+            return {str(v) for v in solcx.get_installable_solc_versions()}
         except Exception as problem:  # solcx passes on whatever the network raised
             why = problem
             time.sleep(pause)

@@ -13,9 +13,9 @@ import pytest
 
 from missing import orders, wire
 from missing.board import Block, Board, Task
-from missing.ledger import FLOOR, MINERS_WEEK, RETURN, points
+from missing.ledger import FLOOR, MINERS_WEEK, RETURN, Entry, Payment, points
 from missing.score import OTHER, Verdict
-from missing.validator import DAY, LOOKS, NEWCOMERS, SEED_DELAY, STRIKES, Validator
+from missing.validator import DAY, LOOKS, NEWCOMERS, OPEN_DAYS, OPENINGS, SEED_DELAY, STRIKES, Validator
 
 HERE = Path(__file__).parent
 WORTH = {"truebit": 30.0, "klik-router": 15.0, "fake-usdc": 5.0}
@@ -70,7 +70,7 @@ def world(tmp_path, monkeypatch):
     async def read(chain, netuid, first, last):
         for wish in wishes:
             if first <= wish["block"] <= last:
-                yield wish
+                yield dict(wish)
 
     async def raw_block(chain, number):
         return f"hash of {number}", [p for p in chain.promised if p[0] == number]
@@ -184,6 +184,106 @@ def test_an_order_that_comes_after_an_answer_does_not_raise_its_pay(world, tmp_p
     world.chain.now += 2
     assert world.look()[0][1] == pytest.approx((30 + points(1000.0)) / FLOOR)
     assert late_validator(world, tmp_path)[1] == pytest.approx((30 + points(1000.0)) / FLOOR)
+
+
+@pytest.fixture
+def anywhere(world, monkeypatch):
+    """Klik-router is on no board here. A buyer names a proxy in front of it."""
+    from missing import validator
+    from missing.board import NothingToSolve
+
+    router, asked = answer("klik-router")["address"].lower(), []
+    world.board.tasks = [t for t in world.board.tasks if t.address != router]
+
+    def look_up(address, moment):
+        asked.append((address, moment))
+        if address == "0xdown" and len(asked) < 3:
+            raise RuntimeError("the service is down")
+        if address == "0xjunk":
+            raise NothingToSolve("its source is public already")
+        return Task(router, address, 0, 100, 100, "0.8.25", 0.0), Block(int(moment), int(moment), "0x")
+
+    monkeypatch.setattr(validator, "look_up", look_up)
+
+    def order(name, alpha, block):
+        world.wishes.append({"contract": name, "alpha": alpha, "block": block, "time": 10 * block})
+
+    return Thing(router=router, asked=asked, order=order)
+
+
+def test_an_order_opens_a_contract_that_is_on_no_board(world, anywhere, tmp_path):
+    """Its worth is the order alone, also for whoever knew the source before it was ordered."""
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("klik-router")]))
+    assert world.look()[0] == {0: 1.0}
+    anywhere.order("0xproxy", 1000.0, world.chain.now + 1)
+    anywhere.order("0xproxy", 500.0, world.chain.now + 20)
+    weights, books = world.look()
+    assert weights[1] == pytest.approx(points(1500.0) / FLOOR) and books.ledger.worth[anywhere.router] == points(1500.0)
+    assert anywhere.asked == [("0xproxy", 10_270), ("0xproxy", 10_460)]
+    assert late_validator(world, tmp_path) == weights
+    assert world.look()[0] == weights and len(anywhere.asked) == 4  # looked up once for each validator
+
+
+def test_an_ordered_contract_keeps_the_state_of_its_first_order_and_closes_after_two_weeks(world, anywhere):
+    it = Validator(2, "", None, world.books, local=True, board=world.board, say=lambda _: None)
+    opens = lambda block: {"opens": {"task": dict(address=anywhere.router, at="0xproxy", users=0, live=1, size=1, solc="0.8.25", worth=0.0),
+                                     "block": dict(number=block, timestamp=block, hash="0x")}}
+    it.books.orders = [{"contract": "0xproxy", "alpha": 100.0, "block": block, **opens(block)} for block in (1000, 5000)]
+    entry = lambda block: Entry(block, "anna", 0, anywhere.router, "d")
+    it.now = 6000
+    it.open_tasks()
+    assert it.tasks[anywhere.router][1].number == 1000 and it.worth(entry(2000)) == points(100.0) and it.worth(entry(4980)) == points(200.0)
+    listed = Task(anywhere.router, anywhere.router, 3, 100, 100, "0.8.25", 9.0)
+    later = Board("later", Block(3000, 3000, "0x"), [listed])
+    it.boards = lambda: [world.board, later]
+    it.open_tasks()  # a board that shows it afterwards adds its price
+    assert it.tasks[anywhere.router][1].number == 1000 and it.worth(entry(4980)) == 9 + points(200.0)
+    it.now = 1000 + OPEN_DAYS * DAY
+    it.boards = lambda: [world.board]
+    it.open_tasks()
+    assert it.tasks[anywhere.router][1].number == 5000
+    it.now = 5000 + OPEN_DAYS * DAY
+    it.open_tasks()
+    assert anywhere.router not in it.tasks
+
+
+def test_junk_orders_cost_little_and_open_nothing(world, anywhere, monkeypatch):
+    from missing import validator
+
+    now = world.chain.now
+    for n in range(8):
+        anywhere.order("0xjunk", 5.0 + n, now)
+    anywhere.order("0xtiny", 4.9, now)
+    anywhere.order("0xdown", 50.0, now)
+    world.look()
+    assert len(anywhere.asked) == OPENINGS and ("0xtiny", 10 * now) not in anywhere.asked
+    assert anywhere.asked[0][0] == "0xdown"  # the largest first; it could not be read, so it is asked again later
+    assert anywhere.router not in world.look()[1].ledger.worth
+    world.look(validator.AGAIN)
+    assert anywhere.router in world.look()[1].ledger.worth and len(anywhere.asked) == 10
+
+
+def test_a_miner_is_known_only_after_he_has_earned_a_point(world):
+    it = Validator(2, "", None, world.books, local=True, board=world.board, say=lambda _: None)
+    paid = lambda hotkey, points: Payment(1, hotkey, "0x", hotkey, 1.0, points)
+    it.books.ledger.payments = [paid("anna", 0.6), paid("anna", 0.6), paid("boris", 0.06)]
+    assert it.proven() == {"anna"}
+
+
+def test_a_validator_that_starts_late_reads_the_orders_of_two_weeks_once(world, monkeypatch):
+    asked = []
+
+    async def read(chain, netuid, first, last):
+        asked.append((first, last))
+        yield {"contract": "0x", "alpha": 1.0, "block": last, "time": 0.0}
+
+    monkeypatch.setattr(orders, "read", read)
+    world.chain.now = 200_000
+    world.look(0)
+    assert asked[0][0] == 200_000 - OPEN_DAYS * DAY + 1 and asked[-1][1] == 200_000 and len(asked) == OPEN_DAYS
+    assert all(before[1] + 1 == after[0] for before, after in zip(asked, asked[1:]))
+    world.look(5)
+    assert asked[OPEN_DAYS:] == [(200_001, 200_005)]
 
 
 def test_ordering_from_yourself_loses_money():

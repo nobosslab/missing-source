@@ -69,6 +69,9 @@ class Auditor(Validator):
         while True:
             judged = len(self.books.verdicts)
             await self.round(chain)
+            if self.asking:  # a contract that a buyer named is still being looked up
+                await asyncio.wait({self.asking})
+                continue
             self.early = replace(self.books.ledger, payments=self.books.ledger.payments + self.ahead(self.now))
             if self.slow:
                 await self.long_checks(chain, None)
@@ -232,7 +235,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     else:
         for block in sorted({o["block"] for o in book["orders"]}):
             found += [o async for o in orders.read(chain, netuid, block, block)]
-    auditor.books.orders = [{name: o[name] for name in ("contract", "alpha", "block")} for o in found]
+    auditor.books.orders = [dict(o) for o in found]
     auditor.books.read_to = now
     await auditor.everything(chain)
     on_chain = (await chain.weights.weights(netuid, block=now)).get(members[owner], {})
@@ -255,9 +258,11 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
                      key=lambda found: found[0] != "same")
     line(word, f"weights on the chain: {show(on_chain, members[owner])}" + (f". {note[0].upper()}{note[1:]}." if note else ""))
     key = lambda o: (o["contract"], o["block"], round(o["alpha"], 2))
-    listed, seen = {key(o) for o in book["orders"]}, {key(o) for o in found if o["contract"] in auditor.tasks and o["block"] <= heard}
-    if listed or seen:
-        line("same" if listed == seen else "differs", f"orders on the chain: {len(seen)}, we published {len(listed)}")
+    on_boards = {task.address.lower() for board in days for task in board.tasks}  # orders that opened nothing we need not name
+    listed, seen = {key(o) for o in book["orders"]}, {key(o) for o in found if o["block"] <= heard}
+    needed = {key(o) for o in found if o["block"] <= heard and (o["contract"] in on_boards or auditor.meant(o))}
+    if listed or needed:
+        line("same" if needed <= listed <= seen else "differs", f"orders on the chain: {len(needed)}, we published {len(listed)}")
     for day in wrong:
         line("differs", f"board of {day}: its file is not the one our verdicts name")
     if made and not wrong:
