@@ -193,7 +193,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 141 tests, offline, about a minute
+uv run pytest            # 142 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

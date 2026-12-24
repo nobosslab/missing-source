@@ -271,10 +271,14 @@ class Validator:
 
     def code(self, address: str, block: int) -> bytes:
         """The chain's own copy is asked for once per contract. Deployed code stays as it is, so today's will do, which
-        every node has. An archive is asked only when the contract is gone."""
+        every node has. An archive is asked when the contract is gone or the usual node does not answer."""
         file = self.folder / "code" / f"{address.lower()}.hex"
         if not file.exists():
-            code = code_at(address) or code_at(address, block, archive=True)
+            try:
+                code = code_at(address)
+            except RuntimeError:
+                code = b""
+            code = code or code_at(address, block, archive=True)
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(code.hex())
         return bytes.fromhex(file.read_text())
@@ -468,7 +472,7 @@ class Validator:
         await self.read_orders(chain, now, graph.network_registered_at)
         try:
             await asyncio.to_thread(self.open_tasks)
-        except NoBoard as problem:  # what was paid before still counts
+        except (NoBoard, RuntimeError) as problem:  # or no node gives a contract's code; what was paid before still counts
             if not self.books.ledger.payments:
                 raise
             self.hurry = False
