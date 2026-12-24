@@ -19,6 +19,7 @@ NOON = datetime.datetime(2026, 12, 24, 12, tzinfo=datetime.timezone.utc)
 def site(world, tmp_path, monkeypatch):  # noqa: F811
     """What we publish, written from the validator's own books, and an audit of it."""
     chain, folder, state = world.chain, tmp_path / "site", Thing(sent={}, last=0, books=None)
+    monkeypatch.setattr(audit_, "FIRST_DAY", datetime.date(2026, 12, 24))
     (folder / "boards").mkdir(parents=True), (folder / "verdicts").mkdir()
     board = Board("2026-12-24", Block(1, 1, "0x"), [
         Task(answer(name)["address"].lower(), answer(name)["address"].lower(), 3, 100, 100, "0.8.24", worth) for name, worth in WORTH.items()])
@@ -241,3 +242,59 @@ def test_slow_repeats_the_long_check_and_the_boards(world, site, monkeypatch):  
     site.publish(lambda book: book["verdicts"][0].update(right, score=0.3, points=1.5), 0)
     good, text = site.audit(slow=True)
     assert not good and "score 0.300, 1.50 points" in text
+
+
+def test_a_board_we_hide_and_an_answer_we_name_twice_are_found(world, site, monkeypatch):  # noqa: F811
+    two_miners(world)
+    site.publish()
+    monkeypatch.setattr(audit_, "FIRST_DAY", datetime.date(2026, 12, 23))
+    good, text = site.audit()
+    assert not good and "differs  board of 2026-12-23: we published none" in text
+    monkeypatch.setattr(audit_, "FIRST_DAY", datetime.date(2026, 12, 24))
+    site.publish(lambda book: book["verdicts"].insert(0, {**book["verdicts"][0], "points": 99.0}), 0)
+    good, text = site.audit()
+    assert not good and "more than once: 1" in text
+
+
+def test_an_exact_answer_that_we_leave_waiting_for_days_is_found(world, site):  # noqa: F811
+    two_miners(world)
+    waits = lambda book: book["verdicts"][0].update(score=None, exact=None, points=0, why="waits")
+    site.publish(waits)
+    assert "1 newer than our last publication" in site.audit()[1]
+    site.publish(waits, 15_000)
+    good, text = site.audit()
+    assert not good and any(line.startswith("differs") and "exact, 30.00 points" in line for line in text.splitlines())
+
+
+def test_a_block_that_we_invent_does_not_choose_another_price(world, site):  # noqa: F811
+    """We say an answer was judged before it was promised, when an older board with another price was open."""
+    two_miners(world)
+    contract = answer("truebit")["address"].lower()
+    old = Board("2026-12-10", Block(1, 1, "0x"), [Task(contract, contract, 3, 100, 100, "0.8.24", 99.0)])  # closed on the 24th
+    old.save(site.folder / "boards" / "2026-12-10.json")
+
+    def lie(book):
+        book["boards"][old.day] = {"digest": old.digest, "contracts": 1}
+        book["judged"] = {row["digest"]: 1 - 7200 for row in book["verdicts"]}
+
+    site.publish(lie)
+    good, text = site.audit()
+    assert good and "exact, 30.00 points" in text and "99.00" not in text
+
+
+def test_an_ordered_contract_whose_maker_has_published_since_is_not_called_wrong(world, site, anywhere, monkeypatch):  # noqa: F811
+    from missing.board import PUBLIC, NothingToSolve
+
+    board = Board.load(site.folder / "boards" / "2026-12-24.json")
+    board.tasks = [task for task in board.tasks if task.address != anywhere.router]
+    board.save(site.folder / "boards" / "2026-12-24.json")
+    two_miners(world)
+    anywhere.order(anywhere.router, 1000.0, world.chain.now + 1)
+    site.publish(lambda book: book["boards"].update({board.day: {"digest": board.digest, "contracts": 2}}))
+
+    def published(address, moment):
+        raise NothingToSolve(PUBLIC)
+
+    monkeypatch.setattr("missing.validator.look_up", published)
+    text = site.audit()[1]
+    assert "not repeated" in text and "public by now" in text and "source is public by now: 1" in text

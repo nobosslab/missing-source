@@ -510,6 +510,9 @@ def known_compiler(code: bytes, solcs: set[str]) -> bool:
     return version in solcs and tuple(map(int, version.split("."))) >= OLDEST_SOLC
 
 
+PUBLIC = "its source is public already"
+
+
 class NothingToSolve(Exception):
     """An order cannot open this contract. The message says why."""
 
@@ -527,7 +530,7 @@ def look_up(address: str, moment: float) -> tuple[Task, Block]:
         raise NothingToSolve("its code does not name a Solidity compiler that we have")
     public = published(program, block.timestamp)
     if public:
-        raise NothingToSolve("its source is public already")
+        raise NothingToSolve(PUBLIC)
     if public is None:
         raise RuntimeError("the services that keep sources gave no clear answer")
     return Task(program, address, 0, len(live_code(code)), len(code), solc_version(code), 0.0), block

@@ -18,10 +18,10 @@ import bittensor as bt
 import httpx
 
 from . import orders
-from .board import Board, build_board
+from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
 from .score import Verdict
-from .validator import OPEN_DAYS, SEED_DELAY, Validator
+from .validator import DAY, FIRST_DAY, OPEN_DAYS, SEED_DELAY, Validator
 
 PUBLISHED = "https://nobosslab.github.io/missing-source-answers"
 LOCKED = 1200  # blocks: new weights wait for the rate limit, then stay locked until an epoch ends
@@ -70,7 +70,7 @@ class Auditor(Validator):
     def asked(self, entry) -> tuple | None:
         """The task as it was when the answer was judged, or on the first day it could be. None: it was not open."""
         judged, day = self.judged.get(entry.digest), datetime.timedelta(days=1)
-        first = self.clock(judged or entry.block + SEED_DELAY).date()
+        first = self.clock(max(judged or 0, entry.block + SEED_DELAY)).date()  # nobody can have judged it earlier
         last = first + day if judged else self.clock(self.now).date()  # a round that begins before midnight can end after it
         while first <= last:
             if place := self.open_on(first).get(entry.contract):
@@ -144,6 +144,10 @@ class Auditor(Validator):
         """Orders whose contract could not be looked up, because a public service did not answer."""
         return [order for order in self.books.orders if "again" in order]
 
+    def public(self) -> set[str]:
+        """Ordered contracts whose source is public now. The mirror tells no date, so nobody can say whether it was then."""
+        return {o["contract"] for o in self.books.orders if o.get("why") == PUBLIC}
+
     def unjudged(self, entry) -> str:
         if entry.contract not in self.tasks:
             return "not on a board"
@@ -182,11 +186,13 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
         ours = said.pop(key, None)
         if mine["score"] is None and ours and ours["score"] is not None and (mine["why"] == "waits" or auditor.unread()):
             word = "not repeated"  # its file or a node did not answer
+        elif ours and ours["score"] is not None and mine["why"] == "not on a board" and entry.contract in auditor.public():
+            word, mine = "not repeated", {"score": None, "why": "public by now"}
         elif key in auditor.leaned:
             word = "not repeated"
         elif ours is None or ours["why"] == "waits":
-            late = entry.block + SEED_DELAY > heard or ours is not None
-            word = "new" if late else "differs"
+            late = entry.block + SEED_DELAY > heard - (2 * DAY if ours else 0)  # ours may wait for a check or for a miner's pause
+            word = "new" if late else "differs" if ours is None or mine["score"] is not None else "not repeated"
         else:
             word = "same" if same(mine, ours) else "differs"
         rows.append((word, f"{entry.block:,}", entry.hotkey, entry.contract,
@@ -320,7 +326,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
         tell("  ".join(cell.ljust(width) for cell, width in zip(row, wide)).rstrip())
     tell("")
 
-    verdicts = [row[0] for row in rows]
+    verdicts, missing = [row[0] for row in rows], []
     line = lambda word, text: (verdicts.append(word), tell(f"{word.ljust(wide[0])}  {text}"))
     word, note = min((compare_weights(ledger, members, owner, now, sent, on_chain) for ledger in (auditor.books.ledger, auditor.early)),
                      key=lambda found: found[0] != "same")
@@ -333,15 +339,28 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
         line("same" if needed <= listed <= seen else "differs", f"orders on the chain: {len(needed)}, we published {len(listed)}")
     for day in wrong:
         line("differs", f"board of {day}: its file is not the one our verdicts name")
+    due = [(said - datetime.timedelta(days=n)).date() for n in range(OPEN_DAYS)]
+    for day in sorted(day for day in due if day >= FIRST_DAY and str(day) not in book["boards"]):
+        if day == said.date():
+            missing.append(f"The board of {day}: it was not made yet when we published.")
+        else:
+            line("differs", f"board of {day}: we published none")
+    if twice := len(book["verdicts"]) - len(auditor.said):
+        line("differs", f"answers that we name more than once: {twice}")
     if made and not wrong:
         line("same", f"boards made from Ethereum: {', '.join(made)}")
     if slow:
-        for word, text in await asyncio.to_thread(boards_again, auditor, say):
+        again = await asyncio.to_thread(boards_again, auditor, say)
+        for word, text in again:
             line(word, text)
+        if rest := [board.day for board in days if board.day not in made and not any(board.day in text for _, text in again)]:
+            missing.append(f"Boards that set no price of a judged contract: {', '.join(rest)}.")
 
     tell(f"\n{verdicts.count('same')} same, {verdicts.count('differs')} differ, {verdicts.count('not repeated')} not repeated"
          + (f", {verdicts.count('new')} newer than our last publication" if "new" in verdicts else "") + f". {time.monotonic() - began:.0f} seconds.")
-    left = []
+    left = missing
+    if hidden := sum(row[4] == "public by now" for row in rows):
+        left.append(f"Ordered contracts whose source is public by now: {hidden}. Whether it was when they were ordered, the services do not tell.")
     if auditor.leaned:
         some = "One answer is" if len(auditor.leaned) == 1 else f"{len(auditor.leaned)} answers are"
         left.append(f"{some} not the program on Ethereum: that was compiled again. How much it gets right was not, that takes up to 25 minutes each. "
@@ -353,7 +372,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
             left.append(f"The boards, which set what a contract is worth: we took {len(days) - len(made)} from our published files and checked only their digests.")
         left.append("Whether we left out an order: only the blocks that we name were read.")
     if left:
-        tell("\nNot repeated:\n" + "\n".join(f"- {text}" for text in left) + ("" if slow else "\n`uv run missing audit --slow` repeats these too."))
+        tell("\nNot repeated:\n" + "\n".join(f"- {text}" for text in left) + ("" if slow else "\n`uv run missing audit --slow` repeats more of it."))
     return "differs" not in verdicts
 
 
