@@ -172,6 +172,12 @@ def board(args) -> None:
         print(f"{task.worth:8.2f}  {task.address}  {task.users:4} users  {task.live:6} instructions  solc {task.solc}{behind}")
 
 
+def audit(args) -> None:
+    from .audit import run  # it needs the chain, the others do not
+
+    run(args)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="missing", description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/code"))
@@ -205,6 +211,14 @@ def main() -> None:
     four.add_argument("--day", type=date.fromisoformat, default=None, help="YYYY-MM-DD, today when left out")
     four.add_argument("--out", type=Path, default=Path("board.json"))
     four.set_defaults(run=board)
+    six = todo.add_parser("audit", help="judge again what the subnet has judged and compare, without a key (about a minute)")
+    six.add_argument("--slow", action="store_true", help="also what takes long: answers that are not exact, the boards, every order")
+    six.add_argument("--netuid", type=int, default=763)
+    six.add_argument("--network", default="test")
+    six.add_argument("--published", default="https://nobosslab.github.io/missing-source-answers", metavar="URL",
+                     help="where our verdicts and boards lie; a folder with a copy works too")
+    six.add_argument("--folder", type=Path, default=Path("data/audit"), help="what was downloaded is kept here")
+    six.set_defaults(run=audit)
     for each in (one, two):
         each.add_argument("--offline", action="store_true", help="use only names and code already fetched")
     args = parser.parse_args()
