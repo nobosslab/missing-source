@@ -59,8 +59,8 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   if (existsSync(join(dist, "film/missing-source.mp4"))) {
     await page.locator("#film").scrollIntoViewIfNeeded();
     await page.locator("#film").screenshot({ path: join(shots, `${kind}-9-film.png`) });
-    const played = await page.locator("#film video").evaluate(async (v) => { v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 1500)); v.pause(); return { at: v.currentTime, wide: v.videoWidth, words: v.textTracks[0]?.cues?.length ?? 0 }; }).catch((e) => ({ at: 0, why: String(e).slice(0, 200) }));
-    want(played.at > .5 && played.wide > 0 && played.words > 0, `${kind}: the film plays, with captions: ${JSON.stringify(played)}`);
+    const played = await page.locator("#film video").evaluate(async (v) => { const track = v.textTracks[0], off = track?.mode === "disabled"; if (track) track.mode = "hidden"; v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 1500)); v.pause(); return { at: v.currentTime, wide: v.videoWidth, off, words: track?.cues?.length ?? 0 }; }).catch((e) => ({ at: 0, why: String(e).slice(0, 200) }));
+    want(played.at > .5 && played.wide > 0 && played.words > 0 && played.off, `${kind}: the film plays, its captions can be switched on: ${JSON.stringify(played)}`);
     await page.locator("#film").screenshot({ path: join(shots, `${kind}-9-film-plays.png`) });
   } else want(await page.locator("#film").count() === 0, `${kind}: no film, no section for it`);
 
