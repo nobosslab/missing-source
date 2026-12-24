@@ -151,7 +151,7 @@
     </div>
 
     <table class="tried">
-      <caption>Ways to get paid without doing the work, and what stops them.</caption>
+      <caption>Tricks, and what stops them.</caption>
       <thead class="sr"><tr><th scope="col">The trick</th><th scope="col">What stops it</th></tr></thead>
       <tbody>
         <tr><th scope="row">Copy a published answer</th><td>The promise comes later on the chain, and nothing is better than before.</td></tr>
@@ -161,6 +161,7 @@
         <tr><th scope="row">Hide an extra function in it</th><td>One public function that the original does not have, and the answer is worth zero.</td></tr>
         <tr><th scope="row">Come with ten identities</th><td>They share the worth of one contract. Together they never get more than one would.</td></tr>
         <tr><th scope="row">Put your own contract on the board</th><td>On the first three boards this could pay. From the board of December 26 on, a contract brings at most half of the fees its callers burned, so whoever calls it himself loses.</td></tr>
+        <tr><th scope="row">Write a false comment</th><td>Nothing stops it yet. The code is checked, the words of the miner are not. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MECHANISM.md#what-we-tried-against-it">All 28 tricks and what each earns</a>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -170,10 +171,10 @@
   <article class="sheet notice buyers">
     <i class="tape a"></i>
     <h2>Need to read a contract?</h2>
-    <p class="lead">Burn the subnet’s coin and name the contract. Its reward on the board goes up.</p>
-    <p>For now the contract must be on the board. Buying, burning and naming are one transaction. The money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
+    <p class="lead">Name any contract without public source and burn the subnet’s coin for it. For 14 days whoever writes it back is paid.</p>
+    <p>It need not be on the board. The command first says whether it can be ordered. Buying, burning and naming are one transaction, and the money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
     <pre tabindex="0" aria-label="Command to order"><code>uv run python -m missing.orders \
-  0x… 0.03 --netuid 763</code></pre>
+  0x… 0.03 --netuid 763 --wallet you</code></pre>
   </article>
   <article class="sheet notice miners">
     <i class="tape b"></i>
