@@ -19,6 +19,7 @@ from .state import Node
 BEHAVIOUR = 0.5  # the most an answer can earn that behaves the same but is not the same program
 OTHER = "not the same program"  # it compiles, but to other bytes; how much of it is right only the long check can tell
 FREE_ASSEMBLY = 0.1  # more of it costs points: bytecode dressed up as inline assembly helps no reader
+GAP = 60  # instructions between two entries of solc's table at most; the most we saw on two boards is 24
 
 
 @dataclass
@@ -39,9 +40,14 @@ def plainness(assembly: float) -> float:
 
 
 def hidden(built: Built, code: bytes) -> int:
-    """Functions that solc's own table on the chain has and this source does not name. To compile to the same bytes the
-    source must then have that table as assembly, and the original had none: solc writes the table only for functions."""
-    return len(dispatch(code).keys() - built.selectors.keys()) if has_table(code) else 0
+    """Functions that solc's own table on the chain has and this source only has as assembly. The original had none there:
+    solc writes the table only for functions. Only the table counts, which stands in one piece at the start, and only what
+    comes from assembly: `x == type(uint32).max` compiles to the same instructions as an entry and is no function."""
+    if not has_table(code):
+        return 0
+    ids = sorted((at, name) for name, at in dispatch(code).items())
+    end = next((i for i in range(1, len(ids)) if ids[i][0] - ids[i - 1][0] > GAP), len(ids))
+    return sum(at in built.inside and name not in built.selectors for at, name in ids[:end])
 
 
 def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | None = None, seed: str = "",

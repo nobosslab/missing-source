@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from missing.build import Trouble, build
-from missing.bytecode import ops, solc_version, split_metadata
-from missing.score import judge, judge_apart
+from missing.bytecode import dispatch, ops, solc_version, split_metadata
+from missing.score import FREE_ASSEMBLY, judge, judge_apart
 
 HERE = Path(__file__).parent
 RECORD = bool(os.environ.get("RECORD"))
@@ -114,6 +114,23 @@ def test_a_dispatcher_that_was_assembly_in_the_original_may_be_assembly():
     answer = {"address": "0x0", "compiler": "0.8.24", "contract": "A.sol:A", "sources": {"A.sol": text}, "settings": {}}
     verdict = judge(answer, build(answer).code)
     assert verdict.score == 1 and verdict.assembly > 0.5
+
+
+@pytest.mark.parametrize("version, more", [("0.8.28", {}), ("0.8.28", {"viaIR": True}), ("0.6.12", {})])
+def test_a_number_that_looks_like_a_function_costs_nothing(version, more):
+    """Honest code with much assembly that compares four bytes, in Solidity and in the assembly."""
+    text = """contract A { uint256 n; uint32 m;
+        function f(uint32 x) external { if (x == 0xffffffff) n = 1; else n = x; }
+        function g(uint x) external { require(uint32(x) != 0x12345678); m = uint32(x);
+            assembly { sstore(9, add(x, 1)) sstore(10, mul(x, 3)) sstore(11, xor(x, 5)) sstore(12, div(x, 7)) sstore(13, add(x, 9)) } }
+        function h(uint x) external { require(x > 77 && x < 1000 && x != 500 && x != 600 && x != 700 && x != 800);
+            assembly { if eq(x, 0x1626ba7e) { sstore(14, x) } } } }"""
+    settings = {"optimizer": {"enabled": True, "runs": 200}, **more}
+    answer = {"address": "0x0", "compiler": version, "contract": "A.sol:A", "sources": {"A.sol": text}, "settings": settings}
+    code = build(answer).code
+    assert dispatch(code).keys() - build(answer).selectors.keys()  # they do look like functions
+    verdict = judge(answer, code)
+    assert verdict.assembly > FREE_ASSEMBLY and verdict.score == 1 and verdict.why == "the same program"
 
 
 def test_hashes_of_created_contracts_do_not_matter():

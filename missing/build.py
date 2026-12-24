@@ -33,6 +33,7 @@ class Built:
     selectors: dict[str, str]  # "0x…" -> signature
     ast: dict
     assembly: float  # share of the compiled instructions that come from inline assembly
+    inside: set[int] = field(default_factory=set)  # which instructions those are
     warnings: list[str] = field(default_factory=list)
 
 
@@ -112,28 +113,30 @@ def build(answer: dict) -> Built:
         names.get(int(key), key): [(r["start"], r["length"]) for r in places]
         for key, places in raw.get("immutableReferences", {}).items()
     }
+    share, inside = _assembly_share(raw.get("sourceMap", ""), {s["id"]: s["ast"] for s in out["sources"].values()})
     return Built(
         code=bytes.fromhex(raw["object"]), holes=holes, abi=made["abi"], ast=asts,
         selectors={"0x" + s: signature for signature, s in made["evm"]["methodIdentifiers"].items()},
-        assembly=_assembly_share(raw.get("sourceMap", ""), {s["id"]: s["ast"] for s in out["sources"].values()}),
+        assembly=share, inside=inside,
     )
 
 
-def _assembly_share(source_map: str, trees: dict[int, dict]) -> float:
+def _assembly_share(source_map: str, trees: dict[int, dict]) -> tuple[float, set[int]]:
     """Counted in compiled instructions, so unused text cannot dilute it."""
     blocks = {
         file: [tuple(int(x) for x in n["src"].split(":")[:2]) for n in walk(tree) if n["nodeType"] == "InlineAssembly"]
         for file, tree in trees.items()
     }
-    here, total, inside = ["0", "0", "-1"], 0, 0
+    here, total, inside = ["0", "0", "-1"], 0, set()
     for step in source_map.split(";"):
         for i, part in enumerate(step.split(":")[:3]):
             if part:
                 here[i] = part
         start, length, file = (int(x) for x in here)
+        if any(a <= start and start + length <= a + size for a, size in blocks.get(file, ())):
+            inside.add(total)
         total += 1
-        inside += any(a <= start and start + length <= a + size for a, size in blocks.get(file, ()))
-    return inside / total if total else 0.0
+    return (len(inside) / total if total else 0.0), inside
 
 
 def walk(node):
