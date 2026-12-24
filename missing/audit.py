@@ -11,20 +11,19 @@ import datetime
 import json
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import bittensor as bt
 import httpx
 
-from . import orders, wire
+from . import orders
 from .board import Board, build_board
-from .chain import code_at
 from .ledger import Ledger
-from .score import Verdict, judge
+from .score import Verdict
 from .validator import SEED_DELAY, Validator
 
 PUBLISHED = "https://nobosslab.github.io/missing-source-answers"
-NOT_THE_SAME = "not the same program"  # what the judge says when only an exact answer could count
 LOCKED = 1200  # blocks: new weights wait for the rate limit, then stay locked until an epoch ends
 TRIES = 3
 
@@ -48,58 +47,38 @@ class Auditor(Validator):
         (Path(folder) / "books.json").unlink(missing_ok=True)  # code, boards and state from before may stay, verdicts not
         super().__init__(netuid, network, None, folder, **more)
         self.days, self.slow, self.leaned = days, slow, set()  # leaned: answers whose score was taken over from the book
-        self.wishes: list[dict] = []  # orders that no judged answer has met yet
         self.said = {(v["digest"], v["hotkey"]): v for v in book["verdicts"]}
 
     def boards(self) -> list[Board]:
         return self.days
 
-    def code(self, address: str, block: int) -> bytes:
-        """Code that is deployed stays as it is, so today's copy will do. Every node has it, archives are slow and few."""
-        file = self.folder / "code" / f"{address.lower()}.hex"
-        if not file.exists() and (code := code_at(address)):
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(code.hex())
-        return super().code(address, block)
-
-    def judge_entry(self, entry, seed: str, now: int) -> bool:
-        """First only the question whether it is exact: a second, and no old state is needed for it."""
+    def decide(self, entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
+        """An answer that is not exact needs the long check. Without --slow the score we published stands in for it, and
+        where we published none the answer waits."""
         said, key = self.said.get((entry.digest, entry.hotkey)), (entry.digest, entry.hotkey)
-        self.say(f"judging the answer of block {entry.block:,} for {entry.contract[:10]} again")
-        # An order raises the worth for answers that are judged after it, not for those before.
-        until = (said or {}).get("judged") or entry.block + SEED_DELAY
-        self.books.orders += [o for o in self.wishes if o["contract"] == entry.contract and o["block"] <= until]
-        self.wishes = [o for o in self.wishes if o not in self.books.orders]
-        self.open_tasks()
-        task, block = self.tasks[entry.contract]
-        try:
-            answer = json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
-            assert answer["address"].lower() == entry.contract
-            verdict = judge(answer, self.code(task.address, block.number))
-        except Exception:  # the validator's own way knows what to do with a file or a node that is not there
-            return super().judge_entry(entry, seed, now)
-        if verdict.why == NOT_THE_SAME:
-            if self.slow or not said or said["score"] is None or said["exact"]:
-                return super().judge_entry(entry, seed, now)
+        self.say(f"judged the answer of block {entry.block:,} for {entry.contract[:10]} again")
+        if long and not self.slow and said and said["score"] is not None and not said["exact"]:
             self.leaned.add(key)
-            verdict = Verdict(said["score"], why=said["why"])
-        points = self.books.ledger.settle(entry, verdict.score)
-        self.books.verdicts.append({"digest": entry.digest, "hotkey": entry.hotkey, "contract": entry.contract,
-                                    "block": entry.block, "points": round(points, 4), **verdict.as_dict()})
-        return True
+            verdict, long = Verdict(said["score"], why=said["why"]), False
+        super().decide(entry, seed, started, verdict, long)
 
     async def everything(self, chain) -> None:
-        """Rounds until nothing new comes. Nobody has to wait here for a pause or for the next try."""
+        """Rounds until nothing new comes. Nobody has to wait here for a pause or for the next try. `early` is what the
+        weights rest on while the long checks still run."""
         left = TRIES
         while True:
             judged = len(self.books.verdicts)
             await self.round(chain)
+            self.early = replace(self.books.ledger, payments=self.books.ledger.payments + self.ahead(self.now))
+            if self.slow:
+                await self.long_checks(chain, None)
             if len(self.books.verdicts) == judged:
                 left -= 1
-                if not self.books.trouble or not left:
+                if not (self.books.trouble or self.hurry) or not left:
                     return
             self.books.trouble.clear()
             self.books.strikes.clear()
+            self.books.spent.clear()
 
     def unjudged(self, contract: str) -> str:
         if contract not in self.tasks:
@@ -253,7 +232,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     else:
         for block in sorted({o["block"] for o in book["orders"]}):
             found += [o async for o in orders.read(chain, netuid, block, block)]
-    auditor.wishes = [{name: o[name] for name in ("contract", "alpha", "block")} for o in found]
+    auditor.books.orders = [{name: o[name] for name in ("contract", "alpha", "block")} for o in found]
     auditor.books.read_to = now
     await auditor.everything(chain)
     on_chain = (await chain.weights.weights(netuid, block=now)).get(members[owner], {})
@@ -272,7 +251,8 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
 
     verdicts = [row[0] for row in rows]
     line = lambda word, text: (verdicts.append(word), tell(f"{word.ljust(wide[0])}  {text}"))
-    word, note = compare_weights(auditor.books.ledger, members, owner, now, sent, on_chain)
+    word, note = min((compare_weights(ledger, members, owner, now, sent, on_chain) for ledger in (auditor.books.ledger, auditor.early)),
+                     key=lambda found: found[0] != "same")
     line(word, f"weights on the chain: {show(on_chain, members[owner])}" + (f". {note[0].upper()}{note[1:]}." if note else ""))
     key = lambda o: (o["contract"], o["block"], round(o["alpha"], 2))
     listed, seen = {key(o) for o in book["orders"]}, {key(o) for o in found if o["contract"] in auditor.tasks and o["block"] <= heard}

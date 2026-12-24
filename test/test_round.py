@@ -14,7 +14,8 @@ import pytest
 from missing import orders, wire
 from missing.board import Block, Board, Task
 from missing.ledger import FLOOR, MINERS_WEEK, RETURN, points
-from missing.validator import DAY, NEW_PER_MINER, SEED_DELAY, STRIKES, Validator
+from missing.score import OTHER, Verdict
+from missing.validator import DAY, LOOKS, NEWCOMERS, SEED_DELAY, STRIKES, Validator
 
 HERE = Path(__file__).parent
 WORTH = {"truebit": 30.0, "klik-router": 15.0, "fake-usdc": 5.0}
@@ -35,7 +36,7 @@ class Chain:
         return self.now
 
     async def metagraph(self, netuid):
-        people = ["owner", "anna", "boris"]
+        people = ["owner", "anna", "boris", "clara"]
         return Thing(neurons=[Thing(hotkey=h, uid=i) for i, h in enumerate(people)], owner_hotkey="owner")
 
     async def channel_commitment(self, netuid, hotkey_ss58, block, mechid, channel):
@@ -89,7 +90,7 @@ def world(tmp_path, monkeypatch):
         validator = Validator(2, "", None, books, local=True, board=board, say=lambda _: None)  # as after a restart
         return asyncio.run(validator.round(chain)), validator.books
 
-    yield Thing(chain=chain, publish=publish, look=look, url=f"http://127.0.0.1:{server.server_port}", files=files, wishes=wishes, books=books)
+    yield Thing(chain=chain, board=board, publish=publish, look=look, url=f"http://127.0.0.1:{server.server_port}", files=files, wishes=wishes, books=books)
     server.shutdown()
 
 
@@ -119,8 +120,8 @@ def late_validator(world, tmp_path):
 
 
 def test_a_flood_of_junk_is_cut_short_and_the_next_miner_is_paid(world):
-    """Ten answers a round at most; a miner whose last five were useless waits a day. Nobody else waits with it."""
-    junk = [{"address": answer("truebit")["address"], "sources": {}, "n": i} for i in range(3 * NEW_PER_MINER)]
+    """A miner whose last five answers were useless waits a day. Nobody else waits with it."""
+    junk = [{"address": answer("truebit")["address"], "sources": {}, "n": i} for i in range(30)]
     world.publish(world.chain.promise("anna", world.files, world.url, junk))
     world.chain.now += 5
     world.publish(world.chain.promise("boris", world.files, world.url, [answer("klik-router")]))
@@ -130,10 +131,10 @@ def test_a_flood_of_junk_is_cut_short_and_the_next_miner_is_paid(world):
 
     weights, books = world.look()
     assert weights == {0: 1 - 15 / FLOOR, 2: 15 / FLOOR}
-    assert judged(books) == NEW_PER_MINER and books.strikes["anna"][0] >= STRIKES
-    assert judged(world.look()[1]) == NEW_PER_MINER  # minutes later nothing more is read from her
-    assert judged(world.look(DAY)[1]) == 2 * NEW_PER_MINER  # the next day ten more, and again a day of waiting
-    assert judged(world.look()[1]) == 2 * NEW_PER_MINER
+    assert judged(books) == STRIKES
+    assert judged(world.look()[1]) == STRIKES  # minutes later nothing more is read from her
+    assert judged(world.look(DAY)[1]) == STRIKES + 1  # the next day one more, and again a day of waiting
+    assert judged(world.look()[1]) == STRIKES + 1
 
 
 def test_a_validator_who_starts_late_comes_to_the_same_result(world, tmp_path):
@@ -175,6 +176,16 @@ def test_an_order_raises_the_worth_once(world):
     assert abs(world.look()[0][1] - paid / FLOOR) < 1e-9
 
 
+def test_an_order_that_comes_after_an_answer_does_not_raise_its_pay(world, tmp_path):
+    """Nor does it for a validator that starts late and reads the order before it judges the answer."""
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    in_time = world.chain.now + SEED_DELAY
+    world.wishes += [{"contract": answer("truebit")["address"].lower(), "alpha": 1000.0, "block": block} for block in (in_time, in_time + 1)]
+    world.chain.now += 2
+    assert world.look()[0][1] == pytest.approx((30 + points(1000.0)) / FLOOR)
+    assert late_validator(world, tmp_path)[1] == pytest.approx((30 + points(1000.0)) / FLOOR)
+
+
 def test_ordering_from_yourself_loses_money():
     burned = 1000.0
     pay = points(burned) / FLOOR * MINERS_WEEK  # the most it can bring, when nobody else earns
@@ -208,6 +219,137 @@ def test_a_check_that_fails_holds_its_place_and_ends(world, monkeypatch):
     assert world.look(max(validator.WAITS), if_it_recovers)[0][1] == 45 / FLOOR
     down[0] = True
     assert world.look(max(validator.WAITS))[0][2] == 15 / FLOOR  # it never could be checked: the next one is paid
+
+
+def variant(name, note):
+    """An answer with a note for the pretended judge. "slow": it compiles, but to other bytes, after 85 seconds."""
+    return answer(name) | {"note": note}
+
+
+@pytest.fixture
+def clock(world, monkeypatch):
+    """Time that only passes when an answer is judged, and a judge who takes the score of a slow answer from its note."""
+    from missing import validator
+
+    now, real = Thing(seconds=0.0, looks=[], checks=[]), validator.judge
+
+    def judge(given, code):
+        now.looks.append(note := given.get("note", ""))
+        now.seconds += 85 if "slow" in note else 1
+        return Verdict(0.0, why=OTHER) if "slow" in note else real(given, code)
+
+    def judge_apart(given, code, seconds, **_):
+        now.checks.append(given["note"])
+        now.seconds += 1500
+        return Verdict(float(given["note"].split()[-1]), why="some of it agreed")
+
+    monkeypatch.setattr(validator, "time", Thing(monotonic=lambda: now.seconds, time=lambda: now.seconds))
+    monkeypatch.setattr(validator, "judge", judge)
+    monkeypatch.setattr(validator, "judge_apart", judge_apart)
+
+    def session(blocks=SEED_DELAY + 1, checks=0):
+        """One round, then so many long checks."""
+        world.chain.now += blocks
+        it = Validator(2, "", None, world.books, local=True, board=world.board, say=lambda _: None)
+
+        async def run():
+            weights = await it.round(world.chain)
+            for _ in range(checks):
+                await it.long_checks(world.chain, 1)
+            return weights
+        return asyncio.run(run()), it.books
+
+    now.session = session
+    return now
+
+
+def test_an_exact_answer_does_not_wait_for_slow_junk_in_front_of_it(world, clock):
+    """Anna promises first: slow junk for every contract. Its long checks take hours, but Boris is paid after the first look."""
+    junk = [variant(name, f"slow {n} 0") for n in range(10) for name in WORTH]
+    world.publish(world.chain.promise("anna", world.files, world.url, junk))
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer(name) for name in WORTH]))
+    rounds = 1
+    while (weights := clock.session(1 if rounds > 1 else SEED_DELAY + 1)[0]).get(2, 0) < sum(WORTH.values()) / FLOOR:
+        rounds += 1
+    assert 1 not in weights and not clock.checks
+    assert clock.seconds < LOOKS + NEWCOMERS  # what one newcomer can take from the others in a day, and not a check more
+    clock.session(1, checks=STRIKES + 1)  # her checks come one by one; after five useless ones she waits and Boris is settled
+    assert len(clock.checks) == STRIKES
+    assert [v["points"] for v in clock.session(1)[1].verdicts if v["hotkey"] == "boris"] == list(WORTH.values())
+
+
+def test_an_earlier_answer_keeps_its_place_while_a_later_exact_one_is_paid(world, clock):
+    world.publish(world.chain.promise("anna", world.files, world.url, [variant("truebit", "slow 0.3")]))
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("truebit")]))
+    weights, books = clock.session(checks=1)
+    assert weights == {0: 1 - 30 / FLOOR, 2: 30 / FLOOR}  # paid at once, though Anna's is not checked yet
+    weights, books = clock.session(1)
+    assert weights == {0: pytest.approx(1 - 30 / FLOOR), 1: pytest.approx(9 / FLOOR), 2: pytest.approx(21 / FLOOR)}
+    assert [(v["hotkey"], v["score"], v["points"]) for v in books.verdicts] == [("anna", 0.3, 9.0), ("boris", 1.0, 21.0)]
+    assert clock.session(1)[0] == weights and not books.looked  # and nothing is paid twice
+
+
+def test_a_copy_that_is_looked_at_first_is_not_paid_first(world, clock, monkeypatch):
+    """Clara used up time with junk, so Boris is looked at before her. What he copied from her still earns him nothing."""
+    from missing import validator
+
+    world.publish(world.chain.promise("clara", world.files, world.url, [variant("fake-usdc", "slow 0"), answer("truebit")]))
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [variant("truebit", "copied")]))
+    monkeypatch.setattr(validator, "NEWCOMERS", 86)
+    weights, books = clock.session()
+    assert clock.looks == ["slow 0", "copied"] and weights == {0: 1.0}
+    assert clock.session(1)[0] == {0: 1 - 30 / FLOOR, 3: 30 / FLOOR}
+
+
+def test_long_checks_take_turns(world, clock):
+    """Boris was paid before. He gets every second check, and among the others one with many answers does not come twice."""
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("truebit")]))
+    clock.session()
+    world.publish(world.chain.promise("anna", world.files, world.url, [variant("klik-router", "anna slow 0"), variant("fake-usdc", "anna slow 0.01")]))
+    world.publish(world.chain.promise("clara", world.files, world.url, [variant("fake-usdc", "clara slow 0.02")]))
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("truebit"), variant("klik-router", "boris slow 0.1")]))
+    clock.session()  # the time of a round for looks at new miners is over after two of them
+    clock.session(1, checks=4)
+    # Boris stands behind Anna's klik-router, Clara behind her fake-usdc. Their turns move those forward.
+    assert clock.checks == ["anna slow 0", "boris slow 0.1", "anna slow 0.01", "clara slow 0.02"]
+
+
+def test_naming_somebody_elses_file_under_another_contract_does_not_remove_it(world):
+    good = answer("truebit")
+    world.publish(world.chain.promise("anna", world.files, world.url, [good]))
+    listing = wire.pack({"hotkey": "boris", "before": None, "answers": [
+        {"address": answer("fake-usdc")["address"].lower(), "sha256": wire.digest(wire.pack(good))}]})
+    world.chain.promised.add((900, "boris", wire.digest(listing)))
+    world.chain.notes["boris"] = Thing(data=wire.Note(wire.digest(listing), world.url).text(), block=900)  # looked at first
+    world.publish([listing])
+    weights, books = world.look()
+    assert weights == {0: 1 - 30 / FLOOR, 1: 30 / FLOOR} and books.strikes["boris"][0] == 1
+
+
+def test_a_file_made_to_break_the_reader_stops_nobody(world):
+    deep = b"[" * 100_000
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    listing = wire.pack({"hotkey": "boris", "before": None, "answers": [
+        {"address": answer("fake-usdc")["address"].lower(), "sha256": wire.digest(deep)}]})
+    world.chain.notes["boris"] = Thing(data=wire.Note(wire.digest(listing), world.url).text(), block=900)
+    world.chain.notes["clara"] = Thing(data=wire.Note(wire.digest(deep), world.url).text(), block=900)  # as a list
+    world.publish([listing, deep])
+    assert world.look()[0] == {0: 1 - 30 / FLOOR, 1: 30 / FLOOR}
+
+
+def test_a_contract_closes_with_its_last_board(world, tmp_path):
+    late = Board("later", Block(2, 2, "0x"), [world.board.tasks[0]])
+    late.tasks[0].worth = 7.0
+    it = Validator(2, "", None, world.books, local=True, say=lambda _: None)
+    contract = late.tasks[0].address
+    it.boards = lambda: [world.board, late]
+    it.open_tasks()
+    it.boards = lambda: [late]
+    it.open_tasks()
+    assert list(it.tasks) == [contract] and it.tasks[contract][1].number == 2 and it.books.ledger.worth[contract] == 7.0
 
 
 def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):

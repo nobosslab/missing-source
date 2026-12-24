@@ -22,7 +22,7 @@ def site(world, tmp_path, monkeypatch):  # noqa: F811
     board = Board("2026-12-24", Block(1, 1, "0x"), [
         Task(answer(name)["address"].lower(), answer(name)["address"].lower(), 3, 100, 100, "0.8.24", worth) for name, worth in WORTH.items()])
     board.save(folder / "boards" / "2026-12-24.json")
-    monkeypatch.setattr(audit_, "code_at", lambda address: bytes.fromhex((world.books / "code" / f"{address}.hex").read_text()))
+    monkeypatch.setattr("missing.validator.code_at", lambda address: bytes.fromhex((world.books / "code" / f"{address}.hex").read_text()))
     plain = chain.metagraph
 
     async def metagraph(netuid):
@@ -111,15 +111,27 @@ def test_an_answer_that_is_not_exact_is_named_as_not_repeated(world, site):  # n
     world.publish(parts + world.chain.promise("boris", world.files, world.url, [answer("fake-usdc")]))
 
     def as_if_run(book):  # the pretended world has no old state, so the score is written in here
-        first, second = book["verdicts"]
-        first.update(score=0.2, points=1.0, why="2 functions agreed, 0 did not, in 9 calls")
-        second.update(points=4.0)
+        first, second = sorted(book["verdicts"], key=lambda row: row["block"])
+        first.update(score=0.2, exact=False, points=1.0, why="2 functions agreed, 0 did not, in 9 calls")
+        second.update(score=1.0, exact=True, points=4.0, why="the program is the same")
         site.state.sent = {0: 0.99, 1: 0.002, 2: 0.008}
 
     site.publish(as_if_run)
     good, text = site.audit()
     assert good and "2 same, 0 differ, 1 not repeated" in text and "compiled: not exact" in text and "exact, 4.00 points" in text
     assert "One answer is not the program on Ethereum" in text
+
+
+def test_while_a_long_check_runs_the_weights_are_still_right(world, site):  # noqa: F811
+    """Boris's exact answer is paid ahead of Anna's, whose check takes minutes."""
+    other = answer("fake-usdc")
+    other["settings"]["optimizer"] = {"enabled": True, "runs": 7}
+    parts = world.chain.promise("anna", world.files, world.url, [other])
+    world.chain.now += 5
+    world.publish(parts + world.chain.promise("boris", world.files, world.url, [answer("fake-usdc")]))
+    site.publish(lambda book: [row.update(why="waits") for row in book["verdicts"]])
+    good, text = site.audit()
+    assert good and "seat 2 1.00%" in text and "1 same, 0 differ, 0 not repeated, 2 newer than our last publication" in text
 
 
 def test_an_answer_after_our_last_publication_is_new(world, site):  # noqa: F811

@@ -45,9 +45,10 @@ class Ledger:
         """The first price stands. It may only rise, when a buyer adds to it."""
         self.worth[contract] = max(worth, self.worth.get(contract, 0.0))
 
-    def settle(self, entry: Entry, score: float) -> float:
+    def settle(self, entry: Entry, score: float, worth: float | None = None) -> float:
         """Pay for the improvement over the best answer so far, and for nothing else.
-        Payments for one contract add up to its worth at most, whoever hands in how often."""
+        Payments for one contract add up to its worth at most, whoever hands in how often.
+        `worth` is given when a buyer's order came too late for this answer."""
         if entry.digest in self.settled or entry.contract not in self.worth:
             return 0.0
         self.settled.add(entry.digest)
@@ -55,14 +56,14 @@ class Ledger:
         if score <= before:
             return 0.0
         self.best[entry.contract] = score
-        points = self.worth[entry.contract] * (score - before)
+        points = (self.worth[entry.contract] if worth is None else worth) * (score - before)
         self.payments.append(Payment(entry.block, entry.hotkey, entry.contract, entry.digest, score, points))
         return points
 
-    def weights(self, now: int, members: set[str], floor: float = FLOOR) -> tuple[dict[str, float], float]:
-        """Shares of the miners' pay, and the share that nobody earned."""
+    def weights(self, now: int, members: set[str], floor: float = FLOOR, ahead: list[Payment] = ()) -> tuple[dict[str, float], float]:
+        """Shares of the miners' pay, and the share that nobody earned. `ahead` is what is paid before it is settled."""
         points: dict[str, float] = {}
-        for payment in self.payments:
+        for payment in [*self.payments, *ahead]:
             if now - WINDOW < payment.block <= now:
                 points[payment.hotkey] = points.get(payment.hotkey, 0.0) + payment.points
         whole = max(sum(points.values()), floor)

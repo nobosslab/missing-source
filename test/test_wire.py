@@ -1,4 +1,5 @@
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -44,6 +45,28 @@ def test_a_huge_file_is_cut_off(host):
     (folder / f"{'11' * 32}.json").write_bytes(b"x" * (wire.MAX_FILE + 1))
     with pytest.raises(wire.Unreachable, match="large"):
         wire.fetch(url, "11" * 32, local=True)
+
+
+def test_a_server_that_sends_a_byte_now_and_then_is_cut_off(host, monkeypatch):
+    class Dripping(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            for _ in range(100):
+                self.wfile.write(b" ")
+                time.sleep(0.05)
+
+        def log_message(self, *_):
+            pass
+
+    monkeypatch.setattr(wire, "MAX_SECONDS", 0.2)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Dripping)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    began = time.monotonic()
+    with pytest.raises(wire.Unreachable, match="slow"):
+        wire.fetch(f"http://127.0.0.1:{server.server_port}", "11" * 32, local=True)
+    assert time.monotonic() - began < 2
+    server.shutdown()
 
 
 @pytest.mark.parametrize("base", ["http://example.org", "https://127.0.0.1", "https://localhost", "https://10.0.0.1",

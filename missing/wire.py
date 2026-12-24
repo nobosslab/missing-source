@@ -9,6 +9,7 @@ import ipaddress
 import json
 import re
 import socket
+import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -18,6 +19,7 @@ from bittensor.keyfiles import Keypair
 CHANNEL = dict(mechid=0, channel=0)
 MAX_FILE = 2_000_000
 MAX_LIST = 2_000
+MAX_SECONDS = 30  # for one file; a server that sends a byte now and then would hold everybody up
 _NOTE = re.compile(r"ms1:([0-9a-f]{64}):(https?://[^\s]{4,200})")
 
 
@@ -123,9 +125,9 @@ def fetch(base: str, name: str, *, local: bool = False) -> bytes:
         ip = sorted(found)[0]
         target = url._replace(netloc=(f"[{ip}]" if ":" in ip else ip) + f":{url.port or 443}").geturl()
         headers, extensions = {"host": url.netloc}, {"sni_hostname": host}
-    raw = bytearray()
+    raw, end = bytearray(), time.monotonic() + MAX_SECONDS
     try:
-        with (httpx.Client(timeout=20, follow_redirects=False, trust_env=False) as client,
+        with (httpx.Client(timeout=10, follow_redirects=False, trust_env=False) as client,
               client.stream("GET", target, headers=headers, extensions=extensions) as answer):
             if answer.status_code != 200:
                 raise Unreachable(f"status {answer.status_code}")
@@ -133,6 +135,8 @@ def fetch(base: str, name: str, *, local: bool = False) -> bytes:
                 raw += part
                 if len(raw) > MAX_FILE:
                     raise Unreachable("too large")
+                if time.monotonic() > end:
+                    raise Unreachable("too slow")
     except httpx.HTTPError as problem:
         raise Unreachable(str(problem) or type(problem).__name__) from None
     if digest(bytes(raw)) != name:

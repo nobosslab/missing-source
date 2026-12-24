@@ -93,8 +93,9 @@ def serve(file: Path, offline: bool) -> None:
     print(door.server_port, flush=True)
     threading.Thread(target=door.serve_forever, daemon=True).start()
     parent = os.getppid()
-    while os.getppid() == parent:  # when the validator dies, this ends too
+    while os.getppid() == parent:  # when the check is stopped or dies, this ends too, and keeps what it has read
         time.sleep(2)
+    memory.save()
 
 
 class Node:
