@@ -42,6 +42,7 @@ LOOKS = 600  # seconds of looks a day in which a miner's new answers hold their 
 CHECKS = 10  # answers of one miner that hold their place while they wait for the long check
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
 WALK = 60  # seconds a round waits for the miners' lists, for contracts that buyers named and for a new board; the slower ones go on meanwhile
+STEP = 300  # blocks searched for orders at a time
 OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 20 questions to public nodes
 AGAIN = 150  # blocks until a contract is looked up again that could not be read
 WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
@@ -183,12 +184,13 @@ class Validator:
         return task.worth + sum(points(o["alpha"]) for o in self.books.orders
                                 if since - OPEN_DAYS * DAY < o["block"] <= since + SEED_DELAY and self.meant(o) == entry.contract)
 
-    async def read_orders(self, chain, now: int) -> None:
-        """A validator that starts late reads back as far as an order counts: a quarter of an hour, once."""
-        while (start := max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, 1)) <= now:
-            end = min(start + DAY - 1, now)
-            if end < now:
-                self.say(f"reading the orders of the last {(now - start) // DAY + 1} days")
+    async def read_orders(self, chain, now: int, born: int) -> None:
+        """A validator that starts late reads back as far as an order counts, or to the block in which the subnet was `born`,
+        once. In small steps, because old blocks come slowly (wire.FREE), and what was read stays read."""
+        while (start := max(self.books.read_to + 1, now - OPEN_DAYS * DAY + 1, born)) <= now:
+            end = min(start + STEP - 1, now)
+            if (now - end) // DAY < (now - start) // DAY:
+                self.say(f"reading orders, {(now - end) // DAY + 1} days are left")
             found = [order async for order in orders.read(chain, self.netuid, start, end)]
             for order in found:
                 self.say(f"order for {order['contract'][:10]}: {order['alpha']:.2f} alpha burned")
@@ -458,11 +460,12 @@ class Validator:
         self.now = now = await chain.finalized_block()
         if self.books.spent_on != now // DAY:
             self.books.spent, self.books.spent_on = {}, now // DAY
-        members = {n.hotkey: n for n in (await chain.subnets.metagraph(self.netuid)).neurons}
+        graph = await chain.subnets.metagraph(self.netuid)
+        members = {n.hotkey: n for n in graph.neurons}
         notes = await asyncio.gather(*(
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
             for hotkey in members))
-        await self.read_orders(chain, now)
+        await self.read_orders(chain, now, graph.network_registered_at)
         try:
             await asyncio.to_thread(self.open_tasks)
         except NoBoard as problem:  # what was paid before still counts

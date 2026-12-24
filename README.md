@@ -171,7 +171,8 @@ The solver is any command that gets an address and leaves `answer.json`. Ours is
 uv run python -m missing.validator --netuid 763 --wallet W
 ```
 
-Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough. An exact answer
+Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough, but the
+first start reads back two weeks of orders, and the public test node gives old blocks slowly: that can take up to two days. An exact answer
 costs about a second. One that is not exact took up to 25 minutes on public nodes. `docker compose up validator` runs it with the compiler
 shut in a container.
 
@@ -192,7 +193,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 138 tests, offline, about a minute
+uv run pytest            # 141 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

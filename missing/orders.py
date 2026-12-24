@@ -20,7 +20,7 @@ import httpx
 from .board import NothingToSolve, look_up
 from .fees import choose
 from .ledger import FLOOR, points
-from .wire import block_at, made_at, raw_block
+from .wire import block_at, made_at, patient, raw_block
 
 LEAST = 5.0  # coins; a smaller order counts only for a contract that is open already
 TOLERANCE = 0.05  # the SDK lets the price move so far, then the chain refuses the whole order
@@ -42,8 +42,10 @@ async def read(chain, netuid: int, first: int, last: int):
             if not wishes:
                 continue
             try:
-                events = await chain.query(bt.storage.System.Events, block=number)
+                events = await patient(lambda: chain.query(bt.storage.System.Events, block=number))
             except bt.ChainError as problem:  # the SDK has asked its archive nodes too
+                if "discarded" not in str(problem).lower():
+                    raise  # the node has a bad moment; whoever skipped an order now would pay less than the others
                 print(f"block {number}: an order is too old to be read ({str(problem)[:60]})")
                 continue
             for event in events:

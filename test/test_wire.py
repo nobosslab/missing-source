@@ -1,7 +1,9 @@
+import asyncio
 import threading
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
@@ -83,3 +85,27 @@ def test_a_list_belongs_to_its_miner():
     assert wire.read_list(wire.make_list("me", [], (7, "cd" * 32)), "me") == ([], (7, "cd" * 32))
     with pytest.raises(ValueError):
         wire.read_list(raw, "you")
+
+
+def test_a_node_that_wants_us_to_go_slower_is_waited_for(monkeypatch):
+    waited, refusals = [], [2]
+
+    class Node:
+        async def rpc_request(self, method, params):
+            if method == "chain_getBlockHash":
+                return "0xhash"
+            if refusals[0]:
+                refusals[0] -= 1
+                raise RuntimeError("Historical work rate limit exceeded")
+            return {"block": {"extrinsics": ["0x01"]}}
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(wire.asyncio, "sleep", sleep)
+    chain = SimpleNamespace(_substrate=SimpleNamespace(raw=Node()))
+    assert asyncio.run(wire.raw_block(chain, 5)) == ("0xhash", [b"\x01"]) and waited == [10, 10]
+    refusals[0] = 1000
+    with pytest.raises(RuntimeError, match="rate limit"):
+        asyncio.run(wire.raw_block(chain, 5))
+    assert sum(waited) == 20 + 300

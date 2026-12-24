@@ -17,7 +17,7 @@ from pathlib import Path
 import bittensor as bt
 import httpx
 
-from . import orders
+from . import orders, wire
 from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
 from .score import Verdict
@@ -302,13 +302,12 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     heard = now - int((at - said).total_seconds() / 12)
     auditor.clock = lambda block: at - datetime.timedelta(seconds=12 * (now - block))
     say(f"reading the promises of {len(members)} seats and the orders")
-    found = []
+    found, since = [], max(graph.network_registered_at, now - wire.FREE) if slow else now + 1
+    for block in sorted({o["block"] for o in book["orders"] if o["block"] < since}):
+        found += [o async for o in orders.read(chain, netuid, block, block)]
     if slow:
-        say(f"reading every block since the subnet began, {now - graph.network_registered_at:,} of them")
-        found = [o async for o in orders.read(chain, netuid, graph.network_registered_at, now)]
-    else:
-        for block in sorted({o["block"] for o in book["orders"]}):
-            found += [o async for o in orders.read(chain, netuid, block, block)]
+        say(f"reading every block from {since:,} on, {now - since:,} of them")
+        found += [o async for o in orders.read(chain, netuid, since, now)]
     auditor.books.orders = [dict(o) for o in found]
     auditor.books.read_to = now
     await auditor.everything(chain)
@@ -370,7 +369,9 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     if not slow:
         if len(made) < len(days):
             left.append(f"The boards, which set what a contract is worth: we took {len(days) - len(made)} from our published files and checked only their digests.")
-        left.append("Whether we left out an order: only the blocks that we name were read.")
+    if since > graph.network_registered_at:
+        left.append("Whether we left out an order: only the blocks that we name were read."
+                    if not slow else f"Whether we left out an order before block {since:,}: the public node gives older blocks too slowly.")
     if left:
         tell("\nNot repeated:\n" + "\n".join(f"- {text}" for text in left) + ("" if slow else "\n`uv run missing audit --slow` repeats more of it."))
     return "differs" not in verdicts

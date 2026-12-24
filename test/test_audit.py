@@ -31,7 +31,7 @@ def site(world, tmp_path, monkeypatch):  # noqa: F811
         graph = await plain(netuid)
         for seat in graph.neurons:
             seat.last_update = state.last
-        return Thing(**vars(graph), network_registered_at=1)
+        return graph
 
     async def timestamp(block):
         return NOON + datetime.timedelta(seconds=12 * block)

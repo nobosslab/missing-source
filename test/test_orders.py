@@ -71,3 +71,20 @@ def test_nothing_is_bought_without_a_wallet_or_for_a_contract_that_cannot_be_ope
 def test_an_order_too_small_to_be_looked_up_names_the_program_itself(buy):
     said, sent = buy(PROXY, "0.004", "--wallet", "w")
     assert sent == [(ROUTER, 0.004)] and "only if" in said
+
+
+def test_an_order_is_left_out_only_when_no_node_has_its_block(monkeypatch):
+    wish = orders.wish(ROUTER).encode()
+
+    async def raw_block(chain, number):
+        return "0x", [bytes.fromhex("280402000b00000000000000"[:24]), wish]
+
+    async def read(problem):
+        async def query(what, block):
+            raise problem
+        return [order async for order in orders.read(Thing(query=query), 763, 1, 1)]
+
+    monkeypatch.setattr(orders, "raw_block", raw_block)
+    assert asyncio.run(read(orders.bt.ChainError("State discarded for 0x1"))) == []
+    with pytest.raises(orders.bt.ChainError):
+        asyncio.run(read(orders.bt.ChainError("Internal error")))

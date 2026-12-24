@@ -37,7 +37,7 @@ class Chain:
 
     async def metagraph(self, netuid):
         people = ["owner", "anna", "boris", "clara"]
-        return Thing(neurons=[Thing(hotkey=h, uid=i) for i, h in enumerate(people)], owner_hotkey="owner")
+        return Thing(neurons=[Thing(hotkey=h, uid=i) for i, h in enumerate(people)], owner_hotkey="owner", network_registered_at=1)
 
     async def channel_commitment(self, netuid, hotkey_ss58, block, mechid, channel):
         return self.notes.get(hotkey_ss58)
@@ -280,10 +280,31 @@ def test_a_validator_that_starts_late_reads_the_orders_of_two_weeks_once(world, 
     monkeypatch.setattr(orders, "read", read)
     world.chain.now = 200_000
     world.look(0)
-    assert asked[0][0] == 200_000 - OPEN_DAYS * DAY + 1 and asked[-1][1] == 200_000 and len(asked) == OPEN_DAYS
+    assert asked[0][0] == 200_000 - OPEN_DAYS * DAY + 1 and asked[-1][1] == 200_000
     assert all(before[1] + 1 == after[0] for before, after in zip(asked, asked[1:]))
+    count = len(asked)
     world.look(5)
-    assert asked[OPEN_DAYS:] == [(200_001, 200_005)]
+    assert asked[count:] == [(200_001, 200_005)]
+
+
+def test_orders_are_searched_from_the_subnets_birth_and_what_was_read_stays_read(world, monkeypatch):
+    asked = []
+
+    async def read(chain, netuid, first, last):
+        asked.append(first)
+        if len(asked) == 3:
+            raise RuntimeError("the node is gone")
+        for wish in ():
+            yield wish
+
+    monkeypatch.setattr(orders, "read", read)
+    it = Validator(2, "", None, world.books, local=True, board=world.board, say=lambda _: None)
+    for _ in range(2):
+        try:
+            asyncio.run(it.read_orders(world.chain, 200_000, born=199_000))
+        except RuntimeError:
+            pass
+    assert asked == [199_000, 199_300, 199_600, 199_600, 199_900]
 
 
 def test_ordering_from_yourself_loses_money():

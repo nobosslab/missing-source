@@ -4,6 +4,7 @@ A miner keeps one growing list of answers. Files are named by their SHA-256, so 
 changed after the commitment simply does not exist for a validator."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import ipaddress
 import json
@@ -20,6 +21,7 @@ CHANNEL = dict(mechid=0, channel=0)
 MAX_FILE = 2_000_000
 MAX_LIST = 2_000
 MAX_SECONDS = 30  # for one file; a server that sends a byte now and then would hold everybody up
+FREE = 12_000  # blocks: the public node of the test network gives these at any speed, older ones about 30 a minute
 _NOTE = re.compile(r"ms1:([0-9a-f]{64}):(https?://[^\s]{4,200})")
 
 
@@ -73,12 +75,25 @@ def read_list(raw: bytes, hotkey: str) -> tuple[list[tuple[str, str]], tuple[int
     return rows, None
 
 
+async def patient(ask):
+    """When a node wants us to go slower, we wait: up to five minutes for one answer."""
+    for pause in [10] * 30 + [0]:
+        try:
+            return await ask()
+        except Exception as problem:
+            if not pause or "rate limit" not in str(problem):
+                raise
+            await asyncio.sleep(pause)
+
+
 async def raw_block(chain, number: int) -> tuple[str, list[bytes]]:
     """Hash and plain transactions of a block. Every node keeps them, also when it dropped the old state."""
-    node = chain._substrate.raw  # the SDK has no public way to these bytes; its version is pinned
-    name = await node.rpc_request("chain_getBlockHash", [number])
-    block = await node.rpc_request("chain_getBlock", [name])
-    return name, [bytes.fromhex(text[2:]) for text in block["block"]["extrinsics"]]
+    async def ask():
+        node = chain._substrate.raw  # the SDK has no public way to these bytes; its version is pinned
+        name = await node.rpc_request("chain_getBlockHash", [number])
+        block = await node.rpc_request("chain_getBlock", [name])
+        return name, [bytes.fromhex(text[2:]) for text in block["block"]["extrinsics"]]
+    return await patient(ask)
 
 
 def made_at(texts: list[bytes]) -> float:
