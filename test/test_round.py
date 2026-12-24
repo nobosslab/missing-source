@@ -482,6 +482,50 @@ def test_a_late_validator_makes_the_boards_it_missed(tmp_path, monkeypatch):
     assert len(made) == 3  # each board is made once
 
 
+def test_a_silent_source_of_data_does_not_stop_the_weights(world, tmp_path, monkeypatch):
+    """Making a board can hang for hours when a service is down. Today's may come late, and without an older one nothing new
+    is judged, but what was paid before stays paid."""
+    from missing import validator as module
+
+    today, release = datetime.datetime.now(datetime.timezone.utc).date(), threading.Event()
+
+    def build(day, **_):
+        release.wait(20)
+        return Board(str(day), Block(1, 1, "0x"), [])
+
+    monkeypatch.setattr(module, "build_board", build)
+    monkeypatch.setattr(module, "WALK", 0.1)
+    monkeypatch.setattr(module, "FIRST_DAY", today - datetime.timedelta(days=1))
+    Board(str(today - datetime.timedelta(days=1)), Block(1, 1, "0x"), world.board.tasks).save(world.books / "boards" / f"{today - datetime.timedelta(days=1)}.json")
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    paid = world.look()[0]
+    it = Validator(2, "", None, world.books, local=True, say=lambda _: None)
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("klik-router")]))
+    world.chain.now += SEED_DELAY + 1
+    both = asyncio.run(it.round(world.chain))
+    assert both[1] == paid[1] and both[2] == 15 / FLOOR and not release.is_set()  # yesterday's board is still open
+    monkeypatch.setattr(module, "FIRST_DAY", today - datetime.timedelta(days=2))  # now an older one is missing too
+    world.publish(world.chain.promise("clara", world.files, world.url, [answer("fake-usdc")]))
+    world.chain.now += SEED_DELAY + 1
+    assert asyncio.run(it.round(world.chain)) == both
+    release.set()
+    it.making.result()
+    assert asyncio.run(it.round(world.chain)) == both  # today's is there, the older one is made next
+    assert asyncio.run(it.round(world.chain))[3] == 5 / FLOOR
+
+
+def test_who_has_paid_nobody_yet_sends_nothing_without_the_boards(world, monkeypatch):
+    from missing import validator as module
+
+    def build(day, **_):
+        raise RuntimeError("the service is down")
+
+    monkeypatch.setattr(module, "build_board", build)
+    monkeypatch.setattr(module, "FIRST_DAY", datetime.date(2020, 1, 1))
+    with pytest.raises(module.NoBoard):
+        asyncio.run(Validator(2, "", None, world.books, local=True, say=lambda _: None).round(world.chain))
+
+
 def test_weights_held_back_by_the_rate_limit_wait_for_the_next_round(tmp_path, monkeypatch):
     from missing import validator as module
 

@@ -21,7 +21,7 @@ import json
 import os
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
@@ -41,7 +41,7 @@ PROVEN, NEWCOMERS = 300, 120  # seconds of a round for looks: at answers of mine
 LOOKS = 600  # seconds of looks a day in which a miner's new answers hold their place; what comes later may be overtaken
 CHECKS = 10  # answers of one miner that hold their place while they wait for the long check
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
-WALK = 60  # seconds a round waits for the miners' lists, and for contracts that buyers named; the slower ones go on meanwhile
+WALK = 60  # seconds a round waits for the miners' lists, for contracts that buyers named and for a new board; the slower ones go on meanwhile
 OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 20 questions to public nodes
 AGAIN = 150  # blocks until a contract is looked up again that could not be read
 WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
@@ -50,6 +50,10 @@ DAY = 7200
 OPEN_DAYS = 14
 FIRST_DAY = datetime.date(2026, 12, 23)  # the subnet opened (763 on the test network); no board is older
 MAX_STEPS, MAX_ANSWERS = 500, 10_000  # lists and answers read back per miner
+
+
+class NoBoard(Exception):
+    """A board of an earlier day is missing. It fixes prices, so nothing can be judged without it."""
 
 
 class Books:
@@ -98,13 +102,15 @@ class Validator:
         self.absent: set[str] = set()  # answers whose file was not there when we last looked
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
         self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
+        self.maker, self.making = ThreadPoolExecutor(1), None  # boards that are missing, being made
         self.now, self.hurry = 0, False
         # Only on the main network the coin has a price that means anything (fees.py).
         self.coin_price = partial(orders.coin_price, network, netuid) if network == "finney" else None
 
     def boards(self) -> list[Board]:
         """Each day's board is made once; those of the last two weeks stay open. A validator that starts late makes the
-        ones it missed, back to the subnet's first day, so that every validator has the same open contracts."""
+        ones it missed, back to the subnet's first day, so that every validator has the same open contracts. When a
+        source of data is silent, making one can take hours, so whoever has paid somebody already goes on meanwhile."""
         if self.fixed_board:
             return [self.fixed_board]
         today = datetime.datetime.now(datetime.timezone.utc).date()
@@ -112,16 +118,22 @@ class Validator:
         folder.mkdir(parents=True, exist_ok=True)
         days = [today - datetime.timedelta(days=n) for n in range(OPEN_DAYS)]
         days = [day for day in days if day >= FIRST_DAY]
+        there = lambda day: (folder / f"{day}.json").exists()
+        if self.making or not all(map(there, days)):
+            self.making = self.making or self.maker.submit(self.make, [day for day in days if not there(day)])
+            if wait([self.making], WALK if self.books.ledger.payments else None).done:
+                self.making = None
+        if late := [str(day) for day in days if day != today and not there(day)]:
+            raise NoBoard(f"no board of {', '.join(late)} yet")
+        return [Board.load(folder / f"{day}.json") for day in reversed(days) if there(day)]
+
+    def make(self, days: list[datetime.date]) -> None:
         for day in days:  # today first: its board is the one that matters most
-            if not (folder / f"{day}.json").exists():
-                self.say(f"making the board of {day}")
-                try:
-                    build_board(day, keep=self.folder / "fees", coin_price=self.coin_price).save(folder / f"{day}.json")
-                except Exception as problem:
-                    if day != today:  # an older one fixes prices, so nothing can be judged without it
-                        raise
-                    self.say(f"today's board has to wait, the others stay open: {str(problem)[:160]}")
-        return [Board.load(file) for day in reversed(days) if (file := folder / f"{day}.json").exists()]
+            self.say(f"making the board of {day}")
+            try:
+                build_board(day, keep=self.folder / "fees", coin_price=self.coin_price).save(self.folder / "boards" / f"{day}.json")
+            except Exception as problem:
+                self.say(f"the board of {day} has to wait: {str(problem)[:160]}")
 
     def open_tasks(self) -> None:
         """Everything on the open boards, at the price and the state of the oldest one that shows it, and everything that a
@@ -444,11 +456,18 @@ class Validator:
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
             for hotkey in members))
         await self.read_orders(chain, now)
-        await asyncio.to_thread(self.open_tasks)
-        await self.look_up()
-        await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
-        await self.look_through(chain, now)
-        self.settle(now)
+        try:
+            await asyncio.to_thread(self.open_tasks)
+        except NoBoard as problem:  # what was paid before still counts
+            if not self.books.ledger.payments:
+                raise
+            self.hurry = False
+            self.say(f"nothing new is judged: {problem}")
+        else:
+            await self.look_up()
+            await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
+            await self.look_through(chain, now)
+            self.settle(now)
         shares, unearned = self.books.ledger.weights(now, set(members), ahead=self.ahead(now))
         owner = (await chain.subnets.metagraph(self.netuid)).owner_hotkey
         weights = {members[h].uid: share for h, share in shares.items() if h != owner}

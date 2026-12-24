@@ -457,11 +457,11 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
         known = []
         for answer in pool.map(lambda g: has_source(g, midnight), wanted):
             known.append(answer)
+            if known.count(None) > MAX_UNSURE * len(wanted):  # a service that is down costs minutes for each contract
+                raise RuntimeError(f"{known.count(None)} of {len(known)} lookups failed, no board can be made now")
             if len(known) % 100 == 0:
                 say(f"{len(known)} looked up")
         unsure = sorted(g.members[g.main()] for g, k in zip(wanted, known) if k is None)
-        if len(unsure) > MAX_UNSURE * len(wanted):
-            raise RuntimeError(f"{len(unsure)} of {len(wanted)} lookups failed, no board can be made now")
         wanted = [g for g, k in zip(wanted, known) if k is False]
         counts["unpublished"], counts["senders of unpublished"] = len(wanted), sum(len(g.senders) for g in wanted)
         say(f"{len(wanted)} unpublished, {len(unsure)} unsure, asking how old the senders are")
