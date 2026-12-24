@@ -70,7 +70,7 @@ paper (*estimate*). Selling it would push a small pool down, so we do not promis
 grants: [TheDAO's security fund](https://thedao.fund/transparency) gave Dedaub's decompiler 14,377 USD and EVMDecompiler 4,432.
 
 **We ask nobody for it before both are true:** five independent miners earn on the test network, and ten people outside have ordered a
-contract. Two more conditions stood here until December 24, 2026 and are built now: any contract can be ordered, and planting your own
+contract. Two more conditions stood here until December 24, 2026 and are built now: any Solidity contract can be ordered, and planting your own
 does not pay.
 
 ## Planting your own contract
@@ -94,7 +94,7 @@ cannot stop yet: a false comment in a right source gets full pay.
 ## The next hundred days
 
 - **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
-  that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any contract, and the
+  that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any Solidity contract, and the
   rule against planted contracts, from the board of December 26 on.
 - **From now on:** we order contracts whose makers asked in public for help with their source, and hand those in, one a day at most, each only
   once it is cleared. As of December 24, 2026 none is handed in yet.
