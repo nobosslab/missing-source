@@ -5,7 +5,7 @@ a deployed contract and hand in Solidity. The validator compiles it and compares
 byte. Either it is the same program or it is not.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
-**[Film](https://nobosslab.com/missing-source/#film)** (plays on the page) ·
+**[Film](https://nobosslab.com/missing-source/#film)** (two and a half minutes, plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
 **What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges each
@@ -67,7 +67,9 @@ uv run missing audit
 
 It reads the promises, the orders and the weights from the test network, fetches the miners' files, and runs the validator's own
 code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. Exact
-answers take seconds. An answer that is not exact takes up to 25 minutes, so it is marked `not repeated` unless you add `--slow`.
+answers take seconds. An answer that is not exact can take 25 minutes, so it is marked `not repeated` unless you add `--slow`.
+That also makes the boards again from Ethereum. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
+answers, the weights, the orders and both boards, all the same.
 
 ## Why a subnet
 
