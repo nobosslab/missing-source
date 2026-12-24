@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from missing.behaviour import Call, Effort
-from missing.score import BEHAVIOUR, judge
+from missing.score import BEHAVIOUR, FREE_ASSEMBLY, judge, plainness
 
 from test_score import change, example
 
@@ -49,6 +49,19 @@ def test_a_changed_rule_costs_its_function():
     answer, code = example("klik-router")
     bad = score(not_exact(change(answer, "require(msg.sender == owner", "require(msg.sender != owner")), code)
     assert bad.failed == {"0xcb963728": "one succeeds, the other reverts"} and bad.score < 0.05
+
+
+def test_inline_assembly_lowers_the_score():
+    """Compiled code can be handed back as assembly instead of being read. The more of it, the less it earns."""
+    answer, code = example("klik-router")
+    plain = score(not_exact(answer), code)
+    block = " ".join(f"sstore({i}, {i})" for i in range(1, 1001))
+    dressed = score(not_exact(change(answer, "receive() external payable {}",
+                                     f"receive() external payable {{ assembly {{ if lt(gas(), 2) {{ {block} }} }} }}")), code)
+    assert plain.assembly < FREE_ASSEMBLY < 0.4 < dressed.assembly
+    assert not dressed.failed and dressed.share == plain.share  # it does behave the same
+    assert 0 < dressed.score == pytest.approx(plain.score * plainness(dressed.assembly), abs=1e-4)
+    assert plainness(dressed.assembly) < 0.7 and plainness(1.0) == 0
 
 
 def test_a_back_door_earns_nothing():

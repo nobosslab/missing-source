@@ -14,7 +14,7 @@ import pytest
 from missing import orders, wire
 from missing.board import Block, Board, Task
 from missing.ledger import FLOOR
-from missing.validator import SEED_DELAY, Validator
+from missing.validator import DAY, NEW_PER_MINER, SEED_DELAY, STRIKES, Validator
 
 HERE = Path(__file__).parent
 WORTH = {"truebit": 30.0, "klik-router": 15.0, "fake-usdc": 5.0}
@@ -77,7 +77,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(orders, "read", read)
     monkeypatch.setattr(wire, "raw_block", raw_block)
     monkeypatch.setattr(wire, "promised_in", lambda found, hotkey, name: any(p[1:] == (hotkey, name) for p in found))
-    monkeypatch.setattr("missing.validator.rpc", lambda *_, **__: None)  # no state: only exact answers count here
+    monkeypatch.setattr("missing.validator.old", lambda *_, **__: None)  # no state: only exact answers count here
     chain, board = Chain(), Board("test", Block(1, 1, "0x"), tasks)
 
     def publish(parts):
@@ -116,6 +116,24 @@ def late_validator(world, tmp_path):
     fresh = tmp_path / "late"
     shutil.copytree(world.books / "code", fresh / "code")
     return world.look(books=fresh)[0]
+
+
+def test_a_flood_of_junk_is_cut_short_and_the_next_miner_is_paid(world):
+    """Ten answers a round at most; a miner whose last five were useless waits a day. Nobody else waits with it."""
+    junk = [{"address": answer("truebit")["address"], "sources": {}, "n": i} for i in range(3 * NEW_PER_MINER)]
+    world.publish(world.chain.promise("anna", world.files, world.url, junk))
+    world.chain.now += 5
+    world.publish(world.chain.promise("boris", world.files, world.url, [answer("klik-router")]))
+
+    def judged(books):
+        return [v["hotkey"] for v in books.verdicts].count("anna")
+
+    weights, books = world.look()
+    assert weights == {0: 1 - 15 / FLOOR, 2: 15 / FLOOR}
+    assert judged(books) == NEW_PER_MINER and books.strikes["anna"][0] >= STRIKES
+    assert judged(world.look()[1]) == NEW_PER_MINER  # minutes later nothing more is read from her
+    assert judged(world.look(DAY)[1]) == 2 * NEW_PER_MINER  # the next day ten more, and again a day of waiting
+    assert judged(world.look()[1]) == 2 * NEW_PER_MINER
 
 
 def test_a_validator_who_starts_late_comes_to_the_same_result(world, tmp_path):

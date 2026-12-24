@@ -9,4 +9,5 @@ cp -n "$public"/*.json "$checkout"/ 2>/dev/null || true
 cd "$checkout"
 git add -- *.json
 git diff --cached --quiet || git commit -qm "Answers"
+git pull -q --rebase  # the verdicts are pushed to the same repository
 git push -q

@@ -8,6 +8,20 @@
 <meta name="referrer" content="no-referrer">
 <title>Missing Source: a Bittensor subnet for lost contract code</title>
 <meta name="description" content="Miners write back the source code of Ethereum contracts that never published it. A compiler checks every answer against the chain, byte by byte.">
+<link rel="canonical" href="https://nobosslab.com/missing-source/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Missing Source">
+<meta property="og:url" content="https://nobosslab.com/missing-source/">
+<meta property="og:title" content="Missing Source: a Bittensor subnet for lost contract code">
+<meta property="og:description" content="Miners write back the source of Ethereum contracts that never published it. A compiler checks each answer byte by byte. Try it in your browser.">
+<meta property="og:image" content="https://nobosslab.com/missing-source/paper/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A poster: Missing, the source code of a contract that lost 26 million USD. A red stamp says Found.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Missing Source: a Bittensor subnet for lost contract code">
+<meta name="twitter:description" content="Miners write back the source of Ethereum contracts that never published it. A compiler checks each answer byte by byte.">
+<meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -19,7 +33,8 @@
 <header class="top">
   <p class="name">Missing Source</p>
   <p class="line">A Bittensor subnet, number 763 on the test network. Miners write back source code that was never published.</p>
-  <nav aria-label="On this page"><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
+  <nav aria-label="Links"><a href="https://github.com/nobosslab/missing-source/releases/tag/checkpoint-2">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="https://github.com/nobosslab/missing-source#missing-source">For judges</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
+  <p class="proof">On chain: registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>. One validator, one miner, both ours. Built from December&nbsp;23, 2026, during the hackathon, by AI agents. A person answers for it.</p>
 </header>
 
 <main id="main">
@@ -30,7 +45,7 @@
   <div class="first-body">
     <figure class="portrait">
       <img src="faces/0xc186e6f0163e21be057e95aa135edd52508d14d3.png" width="94" height="93" alt="A square of black and white dots, like a bad photocopy.">
-      <figcaption>All the public could see of it: {{size}} bytes, one dot each.</figcaption>
+      <figcaption>All the public could see of it: {{size}} bytes, one dot each. The last 53 are a hash of the lost text and more notes of the compiler, so 8,668 are compared.</figcaption>
     </figure>
     <div class="story">
       <p class="lead">Truebit never published this code. On January 8, 2026 it lost 26&nbsp;million USD through one unchecked plus sign.</p>
@@ -42,7 +57,7 @@
 ).div(</code></pre>
       </figure>
       <p>Every other step in this sum stops when a number grows too large. This plus does not: the sum starts again at zero, and the contract sells new tokens for almost nothing.</p>
-      <p>An AI agent on this program has written the source back, in two rounds of the compiler. It gives the same program as the one on the chain, byte for byte.</p>
+      <p>An AI agent on this program has written the source back, in two rounds of the compiler and with a public report on the attack at hand. It gives the same program as the one on the chain, byte for byte.</p>
       <p><a class="button" href="#check">Check it yourself</a></p>
     </div>
   </div>
@@ -78,7 +93,7 @@
   <h2 id="h-board">The board</h2>
   <div class="board-text">
     <p class="lead">On {{day}} we looked at a sample of {{calls}} calls on Ethereum. They reached {{programs}} different programs. {{unpublished}} of these, each used by at least three people, had no source on Sourcify or on Etherscan’s mirror.</p>
-    <p>From December 2025 to June 2026, 36.7&nbsp;million USD were lost through unverified contracts (Chainalysis, June 2026).</p>
+    <p>In the six months to June 2026, four attacks on unverified contracts took at least 36.7&nbsp;million USD, 26.2&nbsp;million of it from Truebit (Chainalysis).</p>
     <p>One dot in a picture is one byte. The reward is counted in points: more people and more code make it larger. People are counted as wallets seen in the sample. Tear off a tab to copy the address.</p>
   </div>
   <ul class="posters" id="posters"></ul>
@@ -89,7 +104,7 @@
 <section class="desk" id="pay" aria-labelledby="h-pay">
   <div class="inner">
     <h2 id="h-pay">What a miner is paid</h2>
-    <p class="intro">Writing the source is hard: the best model fully recovers 42 of 600 contracts in one go (SCDBench, 2026). Checking it is not. So only the result counts.</p>
+    <p class="intro">Writing the source is hard: with one try and one repair the best model got 42 of 600 contracts right (SCDBench, 2026). Checking it is not. So only the result counts.</p>
 
     <figure class="worth" aria-labelledby="worth-cap">
       <figcaption id="worth-cap">One contract, three answers, one after the other. An example.</figcaption>
@@ -109,6 +124,14 @@
       <div>
         <h3>What nobody earns is burned</h3>
         <p>In a week with few good answers, most of the pay goes to nobody. The owner of the subnet does not keep it.</p>
+      </div>
+      <div>
+        <h3>Our own agent did 16 of 17. Why a market?</h3>
+        <p>We drew 17 contracts by lot, and one agent of ours wrote 16 back byte for byte. But one supplier picks what gets read, names the price and can stop. Here the next contract goes to whoever is first, by any tool, and the compiler checks, so nobody has to trust them. What miners sell is tools, search and rounds with the compiler.</p>
+      </div>
+      <div>
+        <h3>Next to Kober</h3>
+        <p><a href="https://github.com/yuviji/kober">Kober</a>, subnet 691, asks for C that compiles to the same bytes. Its validators make a private function for each miner, so nobody can copy. Our tasks are contracts people use today: public, first come first paid, and an answer can help people outside the subnet.</p>
       </div>
     </div>
 
@@ -132,7 +155,7 @@
     <i class="tape a"></i>
     <h2>Need to read a contract?</h2>
     <p class="lead">Burn the subnet’s coin and name the contract. Its reward on the board goes up.</p>
-    <p>Buying, burning and naming are one transaction. The money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
+    <p>For now the contract must be on the board. Buying, burning and naming are one transaction. The money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
     <pre tabindex="0" aria-label="Command to order"><code>uv run python -m missing.orders \
   0x… 1 --netuid 763</code></pre>
   </article>

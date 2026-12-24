@@ -42,6 +42,16 @@ def rpc(method: str, *params, url: str | None = None):
     return rpc_many([(method, list(params))], url)[0]
 
 
+def old(method: str, *params):
+    """The same for old state: the first archive that answers."""
+    for url in ARCHIVES:
+        try:
+            return rpc(method, *params, url=url)
+        except RuntimeError as problem:
+            error = problem
+    raise error
+
+
 def code_at(address: str, block: int | str = "latest", *, archive: bool = False) -> bytes:
     tag = hex(block) if isinstance(block, int) else block
-    return bytes.fromhex(rpc("eth_getCode", address, tag, url=ARCHIVES[0] if archive else None)[2:])
+    return bytes.fromhex((old if archive else rpc)("eth_getCode", address, tag)[2:])

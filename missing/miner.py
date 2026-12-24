@@ -94,6 +94,7 @@ def main() -> None:
     parser.add_argument("--minutes", type=float, default=30)
     parser.add_argument("--limit", type=int, default=5, help="contracts to try in this run")
     parser.add_argument("--add", type=Path, nargs="*", default=[], help="finished answers to hand in")
+    parser.add_argument("--any", action="store_true", help="hand in --add even if it is not exact")
     args = parser.parse_args()
     wallet = bt.Wallet(name=args.wallet, hotkey=args.hotkey, path=os.path.expanduser(args.wallet_path))
     miner = Miner(args.netuid, args.network, wallet, args.data, args.url.rstrip("/"),
@@ -106,7 +107,7 @@ def main() -> None:
                     subprocess.run(shlex.split(args.after), check=True)
 
             for file in args.add:
-                miner.keep(json.loads(file.read_text()))
+                miner.keep(json.loads(file.read_text()), exact_only=not args.any)
             await out()
             if args.solver and args.board:
                 done = {a["address"].lower() for a in miner._listed()}

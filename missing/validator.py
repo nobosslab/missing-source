@@ -18,7 +18,7 @@ from eth_utils import to_checksum_address
 from . import orders, wire
 from .behaviour import Call
 from .board import Board, build_board
-from .chain import ARCHIVES, code_at, rpc
+from .chain import code_at, old
 from .ledger import Entry, Ledger, Payment
 from .score import BEHAVIOUR, Verdict, judge
 
@@ -163,7 +163,7 @@ class Validator:
         header = None  # without it only an exact answer counts, and nothing else could still beat the best one
         try:
             if best < BEHAVIOUR:
-                header = rpc("eth_getBlockByNumber", hex(block.number), False, url=ARCHIVES[0])
+                header = old("eth_getBlockByNumber", hex(block.number), False)
             calls = [Call(to_checksum_address(c["caller"]), bytes.fromhex(c["input"][2:]), int(c["value"])) for c in task.calls]
             verdict = judge(answer, self.code(task.address, block.number), at=task.at, block=header, seed=seed, calls=calls,
                             state=self.folder / "state" / f"{entry.contract}.json", offline=self.offline_state)
@@ -178,7 +178,7 @@ class Validator:
         self.books.trouble.pop(entry.digest, None)
         points = self.books.ledger.settle(entry, verdict.score)
         count, _ = self.books.strikes.get(entry.hotkey, (0, 0))
-        self.books.strikes[entry.hotkey] = [0, 0] if verdict.score else [count + 1, entry.block + DAY]
+        self.books.strikes[entry.hotkey] = [0, 0] if verdict.score else [count + 1, now + DAY]
         self.books.verdicts.append({
             "contract": entry.contract, "hotkey": entry.hotkey, "block": entry.block, "digest": entry.digest, "seed": seed,
             "points": round(points, 4), "seconds": round(time.time() - started, 1), **verdict.as_dict()})

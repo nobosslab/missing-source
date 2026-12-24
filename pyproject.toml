@@ -29,5 +29,8 @@ dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
-addopts = "-m 'not slow'"
-markers = ["slow: runs both programs many times, about two minutes in total"]
+addopts = "-m 'not slow and not chain'"
+markers = [
+  "slow: runs both programs many times, about two minutes in total",
+  "chain: reads the public test network",
+]

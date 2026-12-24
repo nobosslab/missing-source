@@ -1,14 +1,37 @@
 # Missing Source
 
-**A Bittensor subnet that writes back the source code of contracts that never published it.** Live on the test network
-as netuid 763 since December 23, 2026.
+**A Bittensor subnet that writes back the source code of contracts that never published it.** Miners get the address of
+a deployed contract and hand in Solidity. The validator compiles it and compares the result with the chain, byte by
+byte. Either it is the same program or it is not.
 
-Miners get the address of a deployed contract. They hand in Solidity. The validator compiles it and compares the
-result with the chain, byte by byte. Either it is the same program or it is not.
+**[Try it in your browser](https://nobosslab.com/missing-source/)** ·
+**[Film](https://github.com/nobosslab/missing-source/releases/tag/checkpoint-2)** (first draft, 2 minutes, a download of 97 MB) ·
+**[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
+
+**On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
+block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and one
+miner, and both are ours.
+
+**Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
+
+| Criterion | Weight | Where to look |
+|---|---|---|
+| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only, and 16 attacks, each with its test |
+| Technical execution | 25% | [Check it yourself](#check-it-yourself), one minute without a key. The blocks above. [Tests](#test) |
+| Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
+| Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
+| Scalability and economics | 10% | [Pitch](docs/PITCH.md#what-a-mainnet-subnet-costs): what mainnet costs. [Planting a contract](docs/MECHANISM.md#planting-your-own-contract), with the numbers |
+| Go-to-market | 10% | [Pitch](docs/PITCH.md#the-first-user): who comes first, and what has to be true before mainnet |
+
+[b1]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850
+[b2]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8722599
+[b3]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247
+
+## Check it yourself
 
 On January 8, 2026 Truebit's contract lost 26 million USD through one unchecked plus sign. Its source had never been
-published, so nobody outside could have read that line. This is the line, from a source our reference miner wrote back
-from the bytecode alone. It compiles to the same 8,668 bytes:
+published. This is the line, from a source our reference miner wrote back from the bytecode, with a public report on the
+attack at hand:
 
 ```solidity
 return reserve.mul(amount).mul(amount).mul(100)
@@ -16,7 +39,7 @@ return reserve.mul(amount).mul(amount).mul(100)
        ...
 ```
 
-Check it yourself, no account and no key needed:
+No account and no key needed:
 
 ```sh
 git clone https://github.com/nobosslab/missing-source && cd missing-source
@@ -26,20 +49,36 @@ uv run missing check examples/truebit.json     # exact: YES
 
 or press the button on the [page](https://nobosslab.com/missing-source/): it runs the Solidity compiler in your browser.
 
+The chain holds 8,721 bytes for this contract, and 8,668 of them are compared. The other 53 are a note that the compiler
+adds at the end: a hash of the source text, comments included. Nobody can rebuild it without the lost file, and it never runs.
+
 ## Why a subnet
 
-- **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) recovers 42 of 600 contracts completely
-  in one go. It takes tools, search and many rounds with the compiler. That is what miners compete in.
+- **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) got 42 of 600 contracts right, with one
+  try and one repair. "Right" there means the same behaviour in replayed calls. We ask for every byte. It takes tools,
+  search and many rounds with the compiler. That is what miners compete in.
 - **Certain to check.** A compiler run takes a second, and everybody who repeats it gets the same answer. No judge model,
   no hidden test set, no trust in the owner. The chain is the answer key.
-- **Wanted.** Chainalysis counted [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost through unverified contracts from December 2025 to June 2026. Attackers
-  already read bytecode with AI. Wallets, auditors, exchanges and the users of these contracts mostly do not.
+- **Wanted.** Chainalysis counted at least [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost in four attacks on unverified contracts in the six months to
+  June 2026, 26.2 million of it Truebit's. Attackers read bytecode with AI. The people who use these contracts cannot.
 - **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,165 different programs. 60 of them,
-  each used by at least three people, had no source on Sourcify or Etherscan's mirror. That is one chain and one day.
+  each used by at least three people, had no source on Sourcify or Etherscan's mirror. That is one chain and one day. Our
+  validator's board of December 23 had 60 open contracts too, and the board of December 24 added 17 new ones.
+
+**Our own agent did 16 of 17. So why a market?** Because that was one supplier on one day, at about 3 USD of model time
+per contract (our estimate). A single supplier picks which contracts get read, names the price and can stop. Here the
+next contract goes to whoever is first with it, by any model or tool, and nobody has to trust them, because the compiler
+checks. A model alone does not do this work either: one try and one repair gave 7% in SCDBench, on other contracts and with
+an older model than ours. The rest is tools, search and rounds with the compiler, and that is what miners sell. There is
+room above us as well: the 17th contract, code that was not written in Solidity, and every other EVM chain.
+
+**Next to [Kober](https://github.com/yuviji/kober) (netuid 691), which asks for C that compiles to the same bytes:** its
+validators make a private function for each miner, so nobody can copy an answer, while our tasks are whole contracts that
+people use today, so they are public and first come is first paid, but an answer can help people outside the subnet.
 
 ## What the reference miner can do
 
-On December 22, 2026 we took 17 contracts from the day's board by lot, one draw with `random.seed(2026)`: all 5 small ones, 6 of the middle ones, 6 of the large ones.
+On December 23, 2026 we drew 17 contracts by lot from the board of December 22, one draw with `random.seed(2026)`: all 5 small ones, 6 of the middle ones, 6 of the large ones.
 A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this repository got the address and the hint to look for published relatives, nothing else.
 
 | | contracts | byte for byte | instructions | time each |
@@ -116,12 +155,14 @@ uv run python -m missing.orders 0xCONTRACT 5 --netuid 763 --wallet W
 ```
 
 buys the subnet's coin for 5 TAO, burns it and names the contract. Its reward goes up for everybody who can solve it. The result is public.
+For now an order counts only for a contract that is on the board.
 
 ## Test
 
 ```sh
-uv run pytest            # offline, seconds
-uv run pytest -m slow    # attacks against the behaviour check on saved mainnet state, two minutes
+uv run pytest            # 76 tests, offline, about a minute
+uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
+uv run pytest -m chain   # 2 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat
 ```
 

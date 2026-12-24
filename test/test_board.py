@@ -203,3 +203,23 @@ def test_calls_show_every_function_first():
              "b": [call("0x33333333")]}
     assert [c["input"] for c in B.pick_calls(calls, "a", ["a", "b"])] == [
         "0x11111111", "0x22222222", "0x33333333", "0x1111111122"]
+
+
+def test_planting_a_contract_takes_hundreds_of_calls_all_through_the_two_weeks():
+    """The price of putting one's own contract on the board, for docs/MECHANISM.md. Fifty prepared wallets take turns
+    calling it; it is listed when at least three of them are seen in three of the 300 blocks that are read."""
+    span, read, wallets, draws = 14 * 7200, 300, 50, 400
+
+    def chance(calls: int, within: int) -> float:
+        made = {}
+        for i in range(calls):
+            made.setdefault(span - 1 - i * within // calls, set()).add(i % wallets)
+        listed = 0
+        for seed in range(draws):
+            hits = [made[n] for n in B.choose(str(seed), 0, span, read) if n in made]
+            listed += len(hits) >= B.MIN_BLOCKS and len(set().union(*hits)) >= B.MIN_USERS
+        return listed / draws
+
+    assert 0.4 < chance(900, span) < 0.6  # an even chance on a given day
+    assert chance(300, span) < 0.12
+    assert chance(900, 300) < 0.02  # the same calls in one hour

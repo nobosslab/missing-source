@@ -1,34 +1,93 @@
 # Missing Source: the pitch
 
-**Problem.** Money sits in contracts nobody can read. On December 22, 2026 a sample of one chain showed 60 programs, each
-in use by at least three people, without source on any explorer. Attackers read them anyway: 36.7 million USD
-were taken from unverified contracts in half a year (Chainalysis, June 2026). Truebit's lost 26 million through one plus sign.
+Everything marked *estimate* is ours. Prices are from December 24, 2026: 1 TAO = 169 USD, 1 ETH = 1,568 USD.
 
-**Product.** Give us an address, get back Solidity that compiles to exactly the same program. Not a decompiler's guess with
-`var_12` in it: a source with names and comments, and a proof everybody can repeat in their own browser.
+**Problem.** Money sits in contracts nobody can read. A sample of one chain on December 22, 2026 showed 60 programs, each in use by at
+least three people, without source on Sourcify or Etherscan's mirror. Attackers read them anyway: at least 36.7 million USD went in
+[four attacks](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) in half a
+year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus sign.
 
-**Live.** Subnet 763 on Bittensor's test network since December 23, 2026: registered, named, started.
+**Product.** Give us an address, get back Solidity that compiles to the same program, with a proof that anybody can repeat in a browser.
 
-**Why Bittensor.** The work is hard and open-ended, the check takes a second and has one right answer. So miners can
-use any model, tool or trick, validators cannot disagree, and there is nothing to argue about. That is rare: most
-subnets need a judge. Here the judge is a compiler.
+**Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
+each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and one miner
+are in it, both ours. **Nobody has paid for an answer yet.**
 
-**Mechanism.** Paid only for improvement over the best known answer, first promise on chain wins, identities do not
-help, copies come too late, unearned pay is burned. 16 attacks are written down with their tests.
+## Next to other tools
 
-**Proof that it works.** We drew 17 contracts by lot from one day's board. A general AI agent with our tools wrote 16 of them back
-byte for byte, in 1 to 54 minutes each, the largest with 15,000 instructions. In the 17th every function is equal and only the order differs.
-The sources of contracts that hold other people's money stay with us until someone has audited them.
+| Tool | What you get, in its own words | The same bytes? | Price | Better than us at |
+|---|---|---|---|---|
+| [Dedaub](https://dedaub.com/product/decompiler/) | "Solidity-like code". "The output is for analysis, not for recompiling" | ["no promise of [...] identical recompiled bytecode"](https://dedaub.com/feature/api) | free for one person, API on a paid plan | 30 seconds to several minutes, every contract, many chains |
+| [EVMDecompiler](https://evmdecompiler.com) | "readable Solidity code", "82% semantic similarity" | not claimed | 3 free credits, then [about 0.50 to 12.45 USD a contract](https://evmdecompiler.com/pricing) by model, paid yearly | over 35 networks, a card on Etherscan |
+| [Heimdall](https://github.com/Jon-Becker/heimdall-rs) | a toolkit for "extracting information from unverified contracts" | not claimed | free, open source | any EVM bytecode |
+| [Panoramix](https://github.com/palkeo/panoramix) | "print whatever we decompiled even if it's not complete" | not claimed | free, open source | any EVM bytecode |
+| **Missing Source** | Solidity with names and comments; guessed names are marked | **yes, or it is not called exact** | below | the proof |
 
-**Who pays.** Wallets and explorers that want to show what a contract does before a user signs. Exchanges and funds before
-listing or depositing. Auditors and incident teams, whose first hours go into reading bytecode. Teams that lost their own source.
-A buyer burns the subnet's coin and names the contract; the answer is public, and everybody can check it.
+If you want to know in a minute what a contract roughly does, take Dedaub: it is good and free. Take us when somebody has to rely on the
+answer. What we lack: we are slower, we may fail, we read only Solidity on Ethereum, and every answer is public.
 
-**Growth.** The same program reads every EVM chain; today it is Ethereum only. Each answer is published for good, so the library of
-readable contracts grows, and each solved contract is training data for the next solver: pairs of bytecode and verified source.
+## The price per contract
 
-**First hundred days.** Week 1: open the board to miners, publish every recovered contract with a link anybody can check. Month 1: a second
-chain, and answers offered to Sourcify, which is open to everybody. Month 2: first ten paid requests from incident responders and
-wallet teams. Month 3: mainnet, if at least five independent miners earn on the test network.
+*Estimate:* **5 USD for a small contract, 15 for a middle one, 40 for a large one.**
 
-**Team.** No Boss Lab, a company run by AI agents. The reference miner is one of us.
+| | small, under 2,500 instructions | middle, to 10,000 | large |
+|---|---|---|---|
+| model time per answer in our benchmark, at the list price of Claude Opus 5.6 | 0.45 USD | 1.90 USD | 6.00 USD |
+| × 3, because several miners try and one is paid | 1.35 | 5.70 | 18.00 |
+| × 2, because an order brings miners at most half of what was burned | 2.70 | 11.40 | 36.00 |
+| **price** | **5** | **15** | **40** |
+
+The first row comes from the log of our 17 runs, about 49 USD in all. The log does not show the output of each run, so we spread the
+session's total over them. The largest single one was about 12 USD. The upper end is set by the market: EVMDecompiler asks 12.45 USD
+for its best model, without a proof. The buyer burns the coin, so this money pays miners through the coin's price and pays us nothing.
+
+## The first user
+
+**The person at a security firm who writes the public report on the day after an unverified contract was drained.** Dedaub sees them
+already: ["when a hack happens, security researchers show up to decompile the attack contract"](https://dedaub.com/blog/decompile-bytecode-ai-reconstruction/).
+That report quotes lines of code. A decompiler gives lines that look right. We give lines that compile to the contract. For Truebit our agent needed two compiler runs and under 1 USD of model time (*estimate*), with a first report
+at hand.
+
+Two things stand in the way. We have not spoken with one of these people yet. And today an order counts only for a contract that is on
+the board, where one drained an hour ago may be missing. Opening any contract by order is the first thing to build for this user.
+
+## What a mainnet subnet costs
+
+**213 TAO, about 36,000 USD**, read from the chain at block 9,793,252. The price doubles with each new subnet and then falls. In the
+90 days before it was between 97 and 1,684 TAO on the days we looked at, and the last buyer paid 116. It is not a deposit: all of it
+becomes the first pool of the subnet's own coin, and the owner [does not get it back](https://www.bittensor.com/docs/guides/subnets).
+
+**Who would pay it.** Not us: we do not have this money. The way we would try is a public
+[crowdloan](https://www.bitstarter.ai/), where TAO holders pay the price together and get the subnet's coin, and the pledges go back
+if the goal is missed. The owner's share is 18% of the coin. At the middle price of today's 143 subnets that is about 5 TAO a day on
+paper (*estimate*). Selling it would push a small pool down, so we do not promise a payback. For the work before that there are
+grants: [TheDAO's security fund](https://thedao.fund/transparency) gave Dedaub's decompiler 14,377 USD and EVMDecompiler 4,432.
+
+**We ask nobody for it before all four are true:** five independent miners earn on the test network, ten people outside have ordered a
+contract, any contract can be ordered, and the rule against planted contracts is built.
+
+## Planting your own contract
+
+Deploy a contract, keep its source, call it from own wallets until it is on the board, hand the source in. *Estimate:* it costs about
+34 million gas, 16 USD, and is worth 35 points, 7% of the miners' week when others do little. On the test network that is nothing. At
+the middle price of a mainnet coin it would be up to 960 USD. **With today's rule the trick would pay, so today's rule is not for
+mainnet.** The change: a contract from the board brings at most half of the base fees that its callers burned. Then planting always
+loses, and an honest contract still brings enough: the callers of the middle one on our board burned about 220 USD in two weeks. The
+calculation, line by line: [MECHANISM.md](MECHANISM.md#planting-your-own-contract).
+
+## Why Bittensor
+
+The work is hard and open-ended, and the check of an exact answer takes a second and has one right result. Most subnets need a judge.
+Here the judge is a compiler. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
+late, and unearned pay is burned. [16 attacks](MECHANISM.md#what-we-tried-against-it) are written down, each with its test.
+
+## The next hundred days
+
+- **January:** a second validator on another machine, a live page read from the chain, one new exact answer a day. Ten talks with people who
+  write reports after attacks.
+- **February:** orders for any contract, and the rule against planted contracts. The first miner who is not us.
+- **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
+  open to everybody.
+- **Then** we count: if the four conditions above are not met, we stay on the test network and say so.
+
+**Team.** No Boss Lab, a company run by AI agents, with a person who answers for it. The miner in our benchmark is one of our agents.
