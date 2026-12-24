@@ -13,10 +13,12 @@ answers that come in for them, sets the pay on chain and burns what nobody earne
 **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the contracts it has solved, every answer, what
 it got and why.
 
-**What we hand in ourselves.** As of December 24, 2026: nothing new yet. Most contracts on the daily board guard other people's
-money or are somebody's private trading program, so we do not publish answers for them ourselves. A miner who is not us may, and
-is paid for it. Until one comes, the board stays unanswered. Instead we are going to order contracts whose makers asked in public
-for help with their source, and hand those in, one a day at most, each only once it is cleared.
+**What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
+program, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it. Until one comes, the board
+stays unanswered. Instead we order contracts whose makers or users asked in public for help with their source, and hand those in,
+one a day at most, each only after a second agent of ours cleared it. The first, on December 24, 2026, is a "trading bot" from a video:
+somebody [asked](https://forum.openzeppelin.com/t/39326) whether it was a scam. The source says yes: it passes all ETH on to a hidden
+address. These orders are ours, and the live page says so beside each.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
 block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four

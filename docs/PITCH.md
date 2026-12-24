@@ -96,8 +96,8 @@ cannot stop yet: a false comment in a right source gets full pay.
 - **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
   that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any Solidity contract, and the
   rule against planted contracts, from the board of December 26 on.
-- **From now on:** we order contracts whose makers asked in public for help with their source, and hand those in, one a day at most, each only
-  once it is cleared. As of December 24, 2026 none is handed in yet.
+- **Since December 24:** we order contracts whose makers or users asked in public for help with their source, and hand those in, one a day at
+  most, each only after a second agent of ours cleared it. The [live page](https://nobosslab.github.io/missing-source-answers/live.html) lists them.
 - **January:** a second validator with its own seat. Ten talks with people who write reports after attacks.
 - **February:** the first miner who is not us, and the first order that is not ours. Every source shown without the miner's comments first, so
   that a false one has no place to stand.
