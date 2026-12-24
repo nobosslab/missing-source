@@ -10,6 +10,7 @@ from test_round import WORTH, answer, anywhere, world  # noqa: F401 (two are fix
 from missing import audit as audit_
 from missing.board import Block, Board, Task
 from missing.ledger import points
+from missing.score import Verdict
 
 NOON = datetime.datetime(2026, 12, 24, 12, tzinfo=datetime.timezone.utc)
 
@@ -51,9 +52,9 @@ def site(world, tmp_path, monkeypatch):  # noqa: F811
         change(book)
         (folder / "verdicts" / "one.json").write_text(json.dumps(book))
 
-    def audit(**more):
+    def audit(slow=False):
         said = []
-        good = asyncio.run(audit_.audit(chain, 2, "test", tmp_path / "audit", str(folder), False, lambda _: None, said.append, local=True, **more))
+        good = asyncio.run(audit_.audit(chain, 2, "test", tmp_path / "audit", str(folder), slow, lambda _: None, said.append, local=True))
         return good, "\n".join(said)
 
     yield Thing(publish=publish, audit=audit, state=state, folder=folder)
@@ -224,3 +225,19 @@ def test_a_contract_that_an_order_opened_is_judged_again(world, site, anywhere, 
     monkeypatch.setattr("missing.validator.look_up", down)
     good, text = site.audit()
     assert "1 not repeated" in text and "did not answer: 1" in text
+
+
+def test_slow_repeats_the_long_check_and_the_boards(world, site, monkeypatch):  # noqa: F811
+    """Only what takes minutes is pretended: running both programs, and reading a board from Ethereum."""
+    monkeypatch.setattr("missing.validator.judge_apart", lambda *_, **__: Verdict(0.2, False, 0.4, 0.0, "2 functions agreed, 0 did not, in 9 calls"))
+    monkeypatch.setattr(audit_, "make_board", lambda day, *_: Board.load(site.folder / "boards" / f"{day}.json"))
+    other = answer("fake-usdc")
+    other["settings"]["optimizer"] = {"enabled": True, "runs": 7}
+    world.publish(world.chain.promise("anna", world.files, world.url, [other]))
+    right = dict(score=0.2, exact=False, points=1.0, why="2 functions agreed, 0 did not, in 9 calls")
+    site.publish(lambda book: (book["verdicts"][0].update(right), site.state.sent.update({0: 0.998, 1: 0.002})))
+    good, text = site.audit(slow=True)
+    assert good and "score 0.200, 1.00 points" in text and "board of 2026-12-24: 3 contracts" in text and "3 same, 0 differ, 0 not repeated" in text
+    site.publish(lambda book: book["verdicts"][0].update(right, score=0.3, points=1.5), 0)
+    good, text = site.audit(slow=True)
+    assert not good and "score 0.300, 1.50 points" in text
