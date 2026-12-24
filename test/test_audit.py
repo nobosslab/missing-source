@@ -5,7 +5,7 @@ import json
 from types import SimpleNamespace as Thing
 
 import pytest
-from test_round import WORTH, answer, world  # noqa: F401 (world is a fixture)
+from test_round import WORTH, answer, anywhere, world  # noqa: F401 (two are fixtures)
 
 from missing import audit as audit_
 from missing.board import Block, Board, Task
@@ -131,7 +131,7 @@ def test_while_a_long_check_runs_the_weights_are_still_right(world, site):  # no
     world.publish(parts + world.chain.promise("boris", world.files, world.url, [answer("fake-usdc")]))
     site.publish(lambda book: [row.update(why="waits") for row in book["verdicts"]])
     good, text = site.audit()
-    assert good and "seat 2 1.00%" in text and "1 same, 0 differ, 0 not repeated, 2 newer than our last publication" in text
+    assert good and "compiled: not exact" in text and "exact, waits for an earlier one" in text and "seat 2 1.00%" in text and "1 same, 0 differ, 0 not repeated, 2 newer than our last publication" in text
 
 
 def test_an_answer_after_our_last_publication_is_new(world, site):  # noqa: F811
@@ -165,3 +165,62 @@ def test_an_order_does_not_raise_what_was_judged_before_it(world, site):  # noqa
     site.publish()
     good, text = site.audit()
     assert good and "exact, 15.00 points" in text and "orders on the chain: 1, we published 1" in text
+
+
+def test_an_answer_we_call_exact_that_is_not_is_found_without_the_long_check(world, site):  # noqa: F811
+    other = answer("fake-usdc")
+    other["settings"]["optimizer"] = {"enabled": True, "runs": 7}
+    world.publish(world.chain.promise("anna", world.files, world.url, [other]))
+    site.publish(lambda book: book["verdicts"][0].update(score=1.0, exact=True, points=5.0, why="the same program"))
+    good, text = site.audit()
+    assert not good and "0 points, not the same program" in text and "exact, 5.00 points" in text
+
+
+def test_the_oldest_board_that_was_open_then_sets_the_price(world, site):  # noqa: F811
+    """The one of December 9 was closed on the 24th, so its price of 99 counts no longer. That of the 11th was open."""
+    two_miners(world)
+    contract = answer("truebit")["address"].lower()
+
+    def with_board(day):
+        board = Board(day, Block(1, 1, "0x"), [Task(contract, contract, 3, 100, 100, "0.8.24", 99.0)])
+        board.save(site.folder / "boards" / f"{day}.json")
+        return lambda book: book["boards"].update({day: {"digest": board.digest, "contracts": 1}})
+
+    site.publish(with_board("2026-12-09"))
+    good, text = site.audit()
+    assert good and "exact, 30.00 points" in text
+    site.publish(with_board("2026-12-11"), 0)
+    good, text = site.audit()
+    assert not good and "exact, 99.00 points" in text
+
+
+@pytest.mark.parametrize("day, note", [("2026-12-11", "not on a board"), ("2026-12-09", "exact, 30.00 points")])
+def test_the_same_program_at_another_address_opens_when_the_first_has_closed(world, site, day, note):  # noqa: F811
+    """On December 24 the board of the 11th is still open, that of the 9th is not."""
+    two_miners(world)
+    today = Board.load(site.folder / "boards" / "2026-12-24.json")
+    next(t for t in today.tasks if t.address == answer("truebit")["address"].lower()).program = "same"
+    twin = Board(day, Block(1, 1, "0x"), [Task("0x" + "1" * 40, "0x" + "1" * 40, 3, 100, 100, "0.8.24", 9.0, program="same")])
+    for board in (twin, today):
+        board.save(site.folder / "boards" / f"{board.day}.json")
+    site.publish(lambda book: book.update(boards={b.day: {"digest": b.digest, "contracts": 1} for b in (twin, today)}))
+    assert note in site.audit()[1].splitlines()[4]
+
+
+def test_a_contract_that_an_order_opened_is_judged_again(world, site, anywhere, monkeypatch):  # noqa: F811
+    board = Board.load(site.folder / "boards" / "2026-12-24.json")
+    board.tasks = [task for task in board.tasks if task.address != anywhere.router]
+    board.save(site.folder / "boards" / "2026-12-24.json")
+    listed = lambda book: book["boards"].update({board.day: {"digest": board.digest, "contracts": 2}})
+    two_miners(world)
+    anywhere.order("0xproxy", 1000.0, world.chain.now + 1)
+    site.publish(listed)
+    good, text = site.audit()
+    assert good and f"exact, {points(1000.0):.2f} points" in text and "orders on the chain: 1, we published 1" in text
+
+    def down(address, moment):
+        raise RuntimeError("the service is down")
+
+    monkeypatch.setattr("missing.validator.look_up", down)
+    good, text = site.audit()
+    assert "1 not repeated" in text and "did not answer: 1" in text

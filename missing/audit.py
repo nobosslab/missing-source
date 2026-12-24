@@ -21,7 +21,7 @@ from . import orders
 from .board import Board, build_board
 from .ledger import Ledger
 from .score import Verdict
-from .validator import SEED_DELAY, Validator
+from .validator import OPEN_DAYS, SEED_DELAY, Validator
 
 PUBLISHED = "https://nobosslab.github.io/missing-source-answers"
 LOCKED = 1200  # blocks: new weights wait for the rate limit, then stay locked until an epoch ends
@@ -48,18 +48,73 @@ class Auditor(Validator):
         super().__init__(netuid, network, None, folder, **more)
         self.days, self.slow, self.leaned = days, slow, set()  # leaned: answers whose score was taken over from the book
         self.said = {(v["digest"], v["hotkey"]): v for v in book["verdicts"]}
+        self.judged = book.get("judged", {})  # digest -> the block in which our validator decided
+        self.then: dict[datetime.date, dict[str, tuple]] = {}
+        self.clock = lambda block: datetime.datetime.now(datetime.timezone.utc)  # block -> when it was made
 
     def boards(self) -> list[Board]:
         return self.days
+
+    def open_on(self, day: datetime.date) -> dict[str, tuple]:
+        """What our validator had open on that day, by its own rule: contract -> task, block, order that opened it."""
+        if day not in self.then:
+            other = Validator(self.netuid, self.network, None, self.folder / "then")
+            left = self.clock(self.now) - datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(), datetime.timezone.utc)
+            other.now = self.now - max(0, int(left.total_seconds() / 12))  # the last block of that day
+            other.books.orders = [order for order in self.books.orders if order["block"] <= other.now]
+            other.boards = lambda: [b for b in self.days if 0 <= (day - datetime.date.fromisoformat(b.day)).days < OPEN_DAYS]
+            other.open_tasks()
+            self.then[day] = other.tasks
+        return self.then[day]
+
+    def asked(self, entry) -> tuple | None:
+        """The task as it was when the answer was judged, or on the first day it could be. None: it was not open."""
+        judged, day = self.judged.get(entry.digest), datetime.timedelta(days=1)
+        first = self.clock(judged or entry.block + SEED_DELAY).date()
+        last = first + day if judged else self.clock(self.now).date()  # a round that begins before midnight can end after it
+        while first <= last:
+            if place := self.open_on(first).get(entry.contract):
+                return place
+            first += day
+        return None
+
+    def open_tasks(self) -> None:
+        self.then.clear()  # an order may have been looked up meanwhile
+        super().open_tasks()
+        for entry in list(self.books.entries.values()):  # what stands behind another address of the same program today
+            if entry.contract not in self.tasks and (place := self.asked(entry)):
+                self.tasks[entry.contract] = place
+                self.books.ledger.worth[entry.contract] = self.worth(entry)
+
+    def lines(self, now: int, **more) -> dict[str, list]:
+        found = {contract: [e for e in line if self.asked(e)] for contract, line in super().lines(now, **more).items()}
+        return {contract: line for contract, line in found.items() if line}
+
+    def worth(self, entry) -> float:
+        return self.as_asked(entry, super().worth, entry)
+
+    def as_asked(self, entry, work, *about):
+        """Price and state are those of the board that was open when the answer was judged, not of the first ever."""
+        kept, self.tasks[entry.contract] = self.tasks[entry.contract], self.asked(entry)
+        try:
+            return work(*about)
+        finally:
+            self.tasks[entry.contract] = kept
+
+    def check(self, entry, seed: str) -> Verdict:
+        self.say(f"running both programs for the answer of block {entry.block:,}, up to 25 minutes")
+        return self.as_asked(entry, super().check, entry, seed)
 
     def decide(self, entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
         """An answer that is not exact needs the long check. Without --slow the score we published stands in for it, and
         where we published none the answer waits."""
         said, key = self.said.get((entry.digest, entry.hotkey)), (entry.digest, entry.hotkey)
         self.say(f"judged the answer of block {entry.block:,} for {entry.contract[:10]} again")
-        if long and not self.slow and said and said["score"] is not None and not said["exact"]:
-            self.leaned.add(key)
-            verdict, long = Verdict(said["score"], why=said["why"]), False
+        if long and not self.slow and said and said["score"] is not None:
+            long = False
+            if not said["exact"]:  # one that we called exact and is not is wrong, whatever a long check would say
+                self.leaned.add(key)
+                verdict = Verdict(said["score"], why=said["why"])
         super().decide(entry, seed, started, verdict, long)
 
     async def everything(self, chain) -> None:
@@ -67,7 +122,7 @@ class Auditor(Validator):
         weights rest on while the long checks still run."""
         left = TRIES
         while True:
-            judged = len(self.books.verdicts)
+            before = len(self.books.verdicts), len(self.books.looked), len(self.books.entries)
             await self.round(chain)
             if self.asking:  # a contract that a buyer named is still being looked up
                 await asyncio.wait({self.asking})
@@ -75,18 +130,30 @@ class Auditor(Validator):
             self.early = replace(self.books.ledger, payments=self.books.ledger.payments + self.ahead(self.now))
             if self.slow:
                 await self.long_checks(chain, None)
-            if len(self.books.verdicts) == judged:
+            if before == (len(self.books.verdicts), len(self.books.looked), len(self.books.entries)):
                 left -= 1
-                if not (self.books.trouble or self.hurry) or not left:
+                if not (self.books.trouble or self.hurry or self.unread()) or not left:
                     return
+            for order in self.unread():
+                del order["again"]
             self.books.trouble.clear()
             self.books.strikes.clear()
             self.books.spent.clear()
 
-    def unjudged(self, contract: str) -> str:
-        if contract not in self.tasks:
+    def unread(self) -> list[dict]:
+        """Orders whose contract could not be looked up, because a public service did not answer."""
+        return [order for order in self.books.orders if "again" in order]
+
+    def unjudged(self, entry) -> str:
+        if entry.contract not in self.tasks:
             return "not on a board"
-        return "not judged, solved before" if self.books.ledger.best.get(contract, 0) >= 1 else "waits"
+        if self.books.ledger.best.get(entry.contract, 0) >= 1:
+            return "not judged, solved before"
+        if not self.asked(entry):
+            return "not on a board"
+        if seen := self.books.looked.get(entry.digest):
+            return "compiled: not exact" if seen["long"] else f"{'exact' if seen['exact'] else 'not exact'}, waits for an earlier one"
+        return "waits"
 
 
 def same(a: dict, b: dict) -> bool:
@@ -111,9 +178,9 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
     said, rows = dict(auditor.said), []
     for entry in sorted(auditor.books.entries.values()):
         key = entry.digest, entry.hotkey
-        mine = judged.get(key) or {"score": None, "why": auditor.unjudged(entry.contract)}
+        mine = judged.get(key) or {"score": None, "why": auditor.unjudged(entry)}
         ours = said.pop(key, None)
-        if mine["why"] == "waits" and ours and ours["score"] is not None:
+        if mine["score"] is None and ours and ours["score"] is not None and (mine["why"] == "waits" or auditor.unread()):
             word = "not repeated"  # its file or a node did not answer
         elif key in auditor.leaned:
             word = "not repeated"
@@ -131,13 +198,14 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
 
 def shares(ledger: Ledger, members: dict[str, int], owner: str, now: int, count: int) -> dict[int, float]:
     """The weights after the first `count` paid answers, as the validator would send them."""
-    then = Ledger(ledger.worth, ledger.best, ledger.payments[:count], ledger.settled)
+    then = replace(ledger, payments=ledger.payments[:count])
     paid = {members[h]: share for h, share in then.weights(now, set(members))[0].items() if h != owner}
     return {**paid, members[owner]: max(0.0, 1.0 - sum(paid.values()))}
 
 
 def compare_weights(ledger: Ledger, members: dict[str, int], owner: str, now: int, sent: int, chain: dict[int, float]) -> tuple[str, str]:
     """Weights open on the chain an epoch after they are sent, so the last answers may still be missing there."""
+    ledger = replace(ledger, payments=sorted(ledger.payments, key=lambda payment: payment.block))
     alike = lambda a, b: all(abs(a.get(uid, 0) - b.get(uid, 0)) < 1e-4 for uid in a.keys() | b.keys())
     for count in range(len(ledger.payments), -1, -1):
         late = ledger.payments[count:]
@@ -183,14 +251,13 @@ def load_boards(where: str, book: dict, folder: Path, say, coin_price=None) -> t
 
 def boards_again(auditor: Auditor, say) -> list[tuple[str, str]]:
     """Make those boards again that set the price of a judged contract. Slow, and hard on public nodes."""
-    rows, first = [], {}
-    for board in auditor.days:
-        for task in board.tasks:
-            first.setdefault(task.address.lower(), (board, task))
+    rows = []
     wanted: dict[str, list] = {}
-    for contract in {v["contract"] for v in auditor.books.verdicts}:
-        board, task = first[contract]
-        wanted.setdefault(board.day, [board]).append(task)
+    for verdict in auditor.books.verdicts:
+        task, block, order = auditor.asked(auditor.books.entries[verdict["digest"] + verdict["hotkey"]])
+        if not order:
+            board = next(b for b in auditor.days if b.block == block)
+            wanted.setdefault(board.day, [board]).append(task)
     for day, (board, *tasks) in sorted(wanted.items()):
         say(f"making the board of {day} from Ethereum")
         try:
@@ -227,6 +294,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     sent = next(n.last_update for n in graph.neurons if n.hotkey == owner)
     at, said = await chain.timestamp(now), datetime.datetime.fromisoformat(book["last_round"])
     heard = now - int((at - said).total_seconds() / 12)
+    auditor.clock = lambda block: at - datetime.timedelta(seconds=12 * (now - block))
     say(f"reading the promises of {len(members)} seats and the orders")
     found = []
     if slow:
@@ -260,7 +328,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     key = lambda o: (o["contract"], o["block"], round(o["alpha"], 2))
     on_boards = {task.address.lower() for board in days for task in board.tasks}  # orders that opened nothing we need not name
     listed, seen = {key(o) for o in book["orders"]}, {key(o) for o in found if o["block"] <= heard}
-    needed = {key(o) for o in found if o["block"] <= heard and (o["contract"] in on_boards or auditor.meant(o))}
+    needed = {key(o) for o in auditor.books.orders if o["block"] <= heard and (o["contract"] in on_boards or auditor.meant(o))}
     if listed or needed:
         line("same" if needed <= listed <= seen else "differs", f"orders on the chain: {len(needed)}, we published {len(listed)}")
     for day in wrong:
@@ -278,7 +346,7 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
         some = "One answer is" if len(auditor.leaned) == 1 else f"{len(auditor.leaned)} answers are"
         left.append(f"{some} not the program on Ethereum: that was compiled again. How much it gets right was not, that takes up to 25 minutes each. "
                     "The points of later answers for the same contract rest on our published score.")
-    if missed := [r for r in rows if r[0] == "not repeated" and r[4] == "waits"]:
+    if missed := [r for r in rows if r[0] == "not repeated" and r[4] in ("waits", "not on a board")]:
         left.append(f"Files or Ethereum nodes that did not answer: {len(missed)}. Run it again.")
     if not slow:
         if len(made) < len(days):
