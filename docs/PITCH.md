@@ -39,7 +39,11 @@ answer. What we lack: we are slower, we may fail, we read only Solidity on Ether
 
 The first row comes from the log of our 17 runs, about 49 USD in all. The log does not show the output of each run, so we spread the
 session's total over them. The largest single one was about 12 USD. The upper end is set by the market: EVMDecompiler asks 12.45 USD
-for its best model, without a proof. The buyer burns the coin, so this money pays miners through the coin's price and pays us nothing.
+for its best model, without a proof. The buyer burns the coin, so today this money pays miners through the coin's price and pays us nothing.
+
+**Income beyond emission (a plan, not built).** An order would carry a fee of a tenth on top of what is burned: half for the validators who
+check the answer, half for the owner, who pays the machines and the clearing of sources from it. At our prices that is 0.50 to 4 USD a
+contract, so 100 orders a month would bring about 150 USD (*estimate*): enough for the machines, not for a wage.
 
 ## The first user
 
@@ -83,9 +87,12 @@ late, and unearned pay is burned. [16 attacks](MECHANISM.md#what-we-tried-agains
 
 ## The next hundred days
 
-- **January:** a second validator on another machine, a live page read from the chain, one new exact answer a day. Ten talks with people who
-  write reports after attacks.
-- **February:** orders for any contract, and the rule against planted contracts. The first miner who is not us.
+- **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
+  that judges everything again, a command with which anybody can do the same (`uv run missing audit`), and the rule against planted
+  contracts, from the board of December 26 on.
+- **January:** one new exact answer a day from the live board, open source. A second validator with its own seat. Ten talks with people who write
+  reports after attacks.
+- **February:** the first miner who is not us, and the first order that is not ours.
 - **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
   open to everybody.
 - **Then** we count: if the four conditions above are not met, we stay on the test network and say so.

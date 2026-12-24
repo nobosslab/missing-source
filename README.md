@@ -5,21 +5,26 @@ a deployed contract and hand in Solidity. The validator compiles it and compares
 byte. Either it is the same program or it is not.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
-**[Film](https://github.com/nobosslab/missing-source/releases/tag/checkpoint-2)** (first draft, 2 minutes, a download of 97 MB) ·
+**[Film](https://nobosslab.com/missing-source/#film)** (plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
+
+**What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges each
+answer that comes in, sets the pay on chain and burns what nobody earned. From December 24, 2026 on we hand in one new
+exact answer a day from that board. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the
+contracts it has solved, every answer, what it got and why.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
 block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
-miners, and all five are ours: the miners play parts, one of them a cheat and one a copycat, to show what the rules do with them.
-Nobody else has joined yet. **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** every seat, every
-answer, what it got and why. A second machine of ours judges everything again; it holds no seat.
+miners, and all five are ours. Nobody else has joined yet. Three of the miners once played a scene with one contract, a near miss,
+a cheat and a copycat, to show what the rules do; the live page marks it. A second machine of ours judges everything again; it
+holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
 
 | Criterion | Weight | Where to look |
 |---|---|---|
 | Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only, and 16 attacks, each with its test |
-| Technical execution | 25% | [Check it yourself](#check-it-yourself), one minute without a key. The blocks above. [Tests](#test) |
+| Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
 | Scalability and economics | 10% | [Pitch](docs/PITCH.md#what-a-mainnet-subnet-costs): what mainnet costs. [Planting a contract](docs/MECHANISM.md#planting-your-own-contract), with the numbers |
@@ -54,13 +59,24 @@ or press the button on the [page](https://nobosslab.com/missing-source/): it run
 The chain holds 8,721 bytes for this contract, and 8,668 of them are compared. The other 53 are a note that the compiler
 adds at the end: a hash of the source text, comments included. Nobody can rebuild it without the lost file, and it never runs.
 
+And this judges again what the subnet has judged:
+
+```sh
+uv run missing audit
+```
+
+It reads the promises, the orders and the weights from the test network, fetches the miners' files, and runs the validator's own
+code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. Exact
+answers take seconds. An answer that is not exact takes up to 25 minutes, so it is marked `not repeated` unless you add `--slow`.
+
 ## Why a subnet
 
 - **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) got 42 of 600 contracts right, with one
   try and one repair. "Right" there means the same behaviour in replayed calls. We ask for every byte. It takes tools,
   search and many rounds with the compiler. That is what miners compete in.
 - **Certain to check.** A compiler run takes a second, and everybody who repeats it gets the same answer. No judge model,
-  no hidden test set, no trust in the owner. The chain is the answer key.
+  no hidden test set. The chain is the answer key. Today the only validator is ours, and `missing audit` repeats what it says.
+  Once there is a second validator, nobody has to trust the owner for the pay either.
 - **Wanted.** Chainalysis counted at least [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost in four attacks on unverified contracts in the six months to
   June 2026, 26.2 million of it Truebit's. Attackers read bytecode with AI. The people who use these contracts cannot.
 - **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,165 different programs. 60 of them,
@@ -95,9 +111,10 @@ the agent found an older, published relative and started from it. Names that no 
 their four-byte id and marked as guesses in the source, and so are constructors, which the deployed code does not
 contain. One router calls eight linked libraries that are contracts of their own; those are stubs in our answer.
 
-Every row, with sizes, compiler and the digest of the answer: [`benchmark/results.json`](benchmark/results.json). Six sources are in that folder, and
-`uv run missing check benchmark/0x….json` repeats the result. The others belong to contracts that hold or move other
-people's money, and nobody has audited them for us, so we show their digests and keep the sources.
+Every row, with sizes, compiler and the digest of the answer: [`benchmark/results.json`](benchmark/results.json). Six sources are in that folder,
+four small and two middle ones, and `uv run missing check benchmark/0x….json` repeats the result. **None of the large ones is open.**
+They and five others belong to contracts that hold or move other people's money, and nobody has audited them for us, so we show
+their digests and keep the sources. For these eleven, ten of them exact, you have our word and nothing more.
 
 ## How it works
 
@@ -117,12 +134,13 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 
 | file | what |
 |---|---|
-| `missing/board.py` | which contracts are open, and what each is worth |
+| `missing/board.py`, `fees.py` | which contracts are open, and what each is worth |
 | `missing/build.py`, `compare.py`, `bytecode.py` | compile a stranger's source in a box and compare it with the chain |
 | `missing/behaviour.py`, `state.py` | the second check: both programs, same state, same calls |
 | `missing/score.py`, `ledger.py` | one answer → a number; many answers → who is paid |
 | `missing/wire.py`, `orders.py` | promises, files, buyers' orders |
 | `missing/validator.py`, `miner.py` | the two programs people run |
+| `missing/audit.py` | judges everything again and compares it with what we published |
 | `missing/kit.py`, `names.py`, `PROMPT.md` | tools and instructions for the solver |
 
 ## Mine
@@ -147,7 +165,7 @@ uv run python -m missing.validator --netuid 763 --wallet W
 ```
 
 Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU, no key for any service: public nodes are enough. An exact answer
-costs about a second, a non-exact one a few minutes the first time. `docker compose up validator` runs it with the compiler
+costs about a second. One that is not exact took up to 25 minutes on public nodes. `docker compose up validator` runs it with the compiler
 shut in a container.
 
 ## Buy
