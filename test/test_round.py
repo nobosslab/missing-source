@@ -379,6 +379,27 @@ def test_an_exact_answer_does_not_wait_for_slow_junk_in_front_of_it(world, clock
     assert [v["points"] for v in clock.session(1)[1].verdicts if v["hotkey"] == "boris"] == list(WORTH.values())
 
 
+def test_a_flood_of_tiny_answers_does_not_stretch_the_round(world, clock, monkeypatch):
+    """Each takes a moment, but with many thousand promises in the books every step of the bookkeeping takes seconds."""
+    from missing import validator
+
+    def quick(given, code):
+        clock.seconds += 1
+        return Verdict(0.0, why=OTHER)
+
+    save = validator.Books.save
+
+    def slow_save(books):
+        clock.seconds += 9
+        save(books)
+
+    monkeypatch.setattr(validator, "judge", quick)
+    monkeypatch.setattr(validator.Books, "save", slow_save)
+    world.publish(world.chain.promise("anna", world.files, world.url, [variant("truebit", f"tiny {n}") for n in range(40)]))
+    _, books = clock.session()
+    assert len(books.looked) == NEWCOMERS / 10
+
+
 def test_an_earlier_answer_keeps_its_place_while_a_later_exact_one_is_paid(world, clock):
     world.publish(world.chain.promise("anna", world.files, world.url, [variant("truebit", "slow 0.3")]))
     world.chain.now += 5

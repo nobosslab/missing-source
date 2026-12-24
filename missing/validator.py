@@ -305,6 +305,7 @@ class Validator:
         """Look once at everything new. What does not fit into this round's time comes in the next, which starts at once."""
         proven, taken, seen = self.proven(), Counter(), set()
         while True:
+            start = time.monotonic()
             todo = [e for line in self.lines(now, all_of_them=True).values() for e in line if e.digest not in self.books.looked
                     and self.key(e) not in seen and self.books.trouble.get(e.digest, (0, 0))[1] <= now]
             in_time = [e for e in todo if (taken[True] < PROVEN if e.hotkey in proven else taken[False] < NEWCOMERS)]
@@ -315,10 +316,9 @@ class Validator:
             seen.add(self.key(entry))
             began, (seed, _) = time.monotonic(), await wire.raw_block(chain, entry.block + SEED_DELAY)
             await asyncio.to_thread(self.look, entry, seed, now)
-            took = time.monotonic() - began
-            self.used(entry.hotkey)[0] += took
-            taken[entry.hotkey in proven] += took
+            self.used(entry.hotkey)[0] += time.monotonic() - began
             self.settle(now)
+            taken[entry.hotkey in proven] += time.monotonic() - start  # with the bookkeeping: among many promises it is the larger part
 
     def fetch(self, entry: Entry) -> dict:
         return json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
