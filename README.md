@@ -31,7 +31,7 @@ holds no seat.
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 28 attacks, what each of them earns, and the test. One of them we cannot stop, and we name it |
+| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 30 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
@@ -168,6 +168,7 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 | `missing/wire.py`, `orders.py` | promises, files, buyers' orders |
 | `missing/validator.py`, `miner.py` | the two programs people run |
 | `missing/reading.py` | a source without the miner's comments, and which names the chain confirms |
+| `missing/witness.py` | asks several Ethereum nodes, and pays nobody while they differ |
 | `missing/audit.py` | judges everything again and compares it with what we published |
 | `missing/kit.py`, `names.py`, `PROMPT.md` | tools and instructions for the solver |
 
@@ -221,7 +222,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 215 tests, offline, about a minute
+uv run pytest            # 251 tests, offline, about a minute and a half
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

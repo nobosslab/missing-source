@@ -90,8 +90,9 @@ calculation, line by line: [MECHANISM.md](MECHANISM.md#planting-your-own-contrac
 
 The work is hard and open-ended, and the check of an exact answer takes a second and has one right result. Most subnets need a judge.
 Here the judge is a compiler. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
-late, and unearned pay is burned. [28 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. One of them we
-cannot stop yet: a false comment in a right source gets full pay.
+late, and unearned pay is burned. [30 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Two we cannot
+fully stop. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. And two public Ethereum nodes
+that tell the same lie are believed when at most one other answers.
 
 ## The next hundred days
 
