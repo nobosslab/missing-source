@@ -5,10 +5,11 @@ from types import SimpleNamespace
 
 import cbor2
 import httpx
+import pyrevm
 import pytest
 
 from missing import board as B
-from missing import fees
+from missing import fees, witness
 
 DAY = date(2026, 3, 5)
 MIDNIGHT = int(datetime(2026, 3, 5, tzinfo=timezone.utc).timestamp())
@@ -76,6 +77,7 @@ class World:
         self.finalized, self.requests, self.moody = FIRST + 100, 0, False
         self.fixed = START, FIRST
         self.gas, self.base = {}, 50_000_000  # 50,000 gas a call where nothing else is said, at 0.05 gwei
+        self.silent, self.lies = set(), {}  # companies whose node is down; company -> what its node makes of a true answer
 
     @staticmethod
     def hash(number: int) -> str:
@@ -105,6 +107,9 @@ class World:
             return {"result": [{"to": tx["to"], "gasUsed": hex(self.gas.get(tx["to"], 50_000))} for tx in sent]}
         if params[0] == fees.POOL:  # one TAO is a tenth of an ETH
             return {"result": hex((7 << 160) + int((1e8) ** 0.5 * 2**96))}
+        if method == "eth_call" and "to" not in params[0]:  # the program of code_hashes, run by the EVM itself
+            assert params[1] == "latest" or int(params[1], 16) in self.fixed
+            return {"result": "0x" + run(params[0]["data"], self.code)}
         at = int(params[-1], 16)
         assert at in self.fixed, "state may only be read at the fixed blocks"
         if method == "eth_getCode":
@@ -136,16 +141,29 @@ class World:
         if "routescan" in url:
             return httpx.Response(200, json={"status": "1", "message": "OK", "result": [
                 {"SourceCode": "contract X {}" if who in self.mirrored else ""}]})
-        if self.moody and self.requests % 3 == 0:
+        name = witness.company(url)
+        if name in self.silent or self.moody and self.requests % 3 == 0:
             return httpx.Response(429, json={"id": 0, "error": {"message": "rate limit exceeded"}})
-        calls = json.loads(request.content)
-        rows = [{"id": c["id"], **self.answer(c["method"], c["params"])} for c in calls]
+        calls, lie = json.loads(request.content), self.lies.get(name, lambda method, params, answer: answer)
+        rows = [{"id": c["id"], **lie(c["method"], c["params"], self.answer(c["method"], c["params"]))} for c in calls]
         return httpx.Response(200, json=rows[::-1])  # a node may answer in any order
+
+
+def run(program: str, code: dict[str, bytes]) -> str:
+    """What the EVM returns for a program that is sent along with a call: it would become the code of a new contract."""
+    evm = pyrevm.EVM()
+    for a, text in code.items():
+        evm.insert_account_info(a, pyrevm.AccountInfo(code=text))
+    return evm.get_code(evm.deploy(address(0xD0), bytes.fromhex(program[2:]))).hex()[: 2 * int(program[-8:-4], 16)]  # this EVM pads code
 
 
 @pytest.fixture
 def world(monkeypatch):
     made, clock = World(), [0.0]
+    for name in ("_aside", "_heard", "_alone", "_silent"):  # what witness.py remembers from other tests
+        monkeypatch.setattr(witness, name, {})
+    monkeypatch.setattr(B.Reader, "turn", 0)
+    monkeypatch.setattr(witness, "_alone_until", [0.0])
     monkeypatch.setattr(B, "_http", httpx.Client(transport=httpx.MockTransport(made)))
     monkeypatch.setattr(B, "time", SimpleNamespace(
         monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)))

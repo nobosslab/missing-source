@@ -38,6 +38,7 @@ of those there is no board at all.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import math
@@ -48,13 +49,14 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
 import solcx
+from eth_hash.auto import keccak
 
-from . import chain, fees
+from . import chain, fees, witness
 from .behaviour import live_code
 from .bytecode import solc_version, split_metadata
 from .fees import choose
@@ -67,6 +69,7 @@ MAX_UNSURE = 0.02
 RANDAO_SINCE = date(2026, 12, 23)
 OLDEST_SOLC = (0, 4, 22)
 PATIENCE = 180  # seconds one question may take, all tries together
+SHORT = 40  # the same where several nodes are asked, because the others can answer too
 LARGEST = {"https://eth.drpc.org": 3, "https://eth-mainnet.public.blastapi.io": 20}  # questions these take at once; the others take all
 SOURCIFY = "https://sourcify.dev/server/v2/contract/1/"
 MIRROR = ("https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
@@ -141,27 +144,50 @@ class Board:
 
 
 class Reader:
-    """Asks in parallel, and tries again elsewhere when a node fails."""
+    """Asks in parallel, and tries again elsewhere when a node fails. One node is believed there. What decides money goes
+    through `agreed`."""
 
-    def __init__(self, rpc_url: str | None, pool: ThreadPoolExecutor):
-        self.block_nodes = [rpc_url] if rpc_url else [chain.RPC, *ARCHIVES]
-        self.state_nodes = [rpc_url] if rpc_url else list(ARCHIVES)
-        self.pool, self.lock = pool, threading.Lock()
+    turn = 0  # which node is asked first, see other_node_next
+
+    def __init__(self, rpc_url: str | None, pool: ThreadPoolExecutor, patience: float = PATIENCE):
+        self.block_nodes, self.state_nodes = (self._turned(witness.usable([rpc_url] if rpc_url else nodes))
+                                              for nodes in ([chain.RPC, *ARCHIVES], ARCHIVES))
+        self.block_witnesses, self.state_witnesses = [*self.block_nodes, *ARCHIVES], [*self.state_nodes, *ARCHIVES]
+        self.pool, self.lock, self.patience = pool, threading.Lock(), patience
+        self.told: dict[tuple[str, str], str] = {}  # what was asked, and about which address or block -> the first node that said it
+        self.days: dict[int, tuple[Block, str]] = {}  # moment -> the first block after it
+
+    def _turned(self, nodes: list[str]) -> list[str]:
+        first = self.turn % len(nodes)
+        return nodes[first:] + nodes[:first]
+
+    def agreed(self, about: str, ask, *, state: bool = True, large: bool = False, **more):
+        """What at least two nodes say. `ask` gets a reader that knows one node only."""
+        nodes = self.state_witnesses if state else self.block_witnesses
+        return witness.agree(about, nodes, lambda url: ask(Reader(url, self.pool, SHORT)), large=large, **more)[0]
+
+    def lied(self, about: str, *methods: str) -> None:
+        """What a node said is not what the others agree on. The first of these questions that was asked tells which node."""
+        if url := next((self.told[method, about] for method in methods if (method, about) in self.told), None):
+            witness.put_aside(witness.company(url))
 
     def _batch(self, nodes: list[str], calls: list[tuple[str, list]]) -> list:
         body = [dict(jsonrpc="2.0", id=i, method=m, params=p) for i, (m, p) in enumerate(calls)]
         done: list = []  # what one node has answered stays when the next one takes over
-        end, pause, why = time.monotonic() + PATIENCE, 0.3, ""
+        end, pause, why = time.monotonic() + self.patience, 1.0 if self.patience == SHORT else 0.3, ""  # only one to ask: no hurry
         while time.monotonic() < end:
             url = nodes[0]
             try:
                 while len(done) < len(body):
                     part = body[len(done) :][: LARGEST.get(url, len(body))]
-                    rows = {row["id"]: row for row in _http.post(url, json=part, timeout=20).json()}  # some never answer
+                    rows = {row["id"]: row for row in chain.post(_http, url, part, 20)}  # some never answer
                     done += [_result(ask["method"], rows[ask["id"]]) for ask in part]
-                    end, pause = time.monotonic() + PATIENCE, 0.3
+                    for ask in part:
+                        if ask["method"] != "eth_call":
+                            self.told.setdefault((ask["method"], ask["params"][0]), url)
+                    end, pause = time.monotonic() + self.patience, 0.3
                 return done
-            except (httpx.HTTPError, ValueError, KeyError, TypeError) as problem:
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError) as problem:
                 why = f"{url}: {problem!r}"
             with self.lock:
                 if nodes[0] == url:  # the next one takes over, for the other threads too
@@ -200,19 +226,43 @@ class Reader:
 
     def first_block(self, moment: int) -> Block:
         """The first final block at or after a moment."""
-        head = self.blocks(["finalized"])[0]
-        high, late = int(head["number"], 16), int(head["timestamp"], 16) - moment
-        if late < 0:
+        return self.first(moment)[0]
+
+    def first(self, moment: int) -> tuple[Block, str]:
+        """The same with the block's random number. One node is asked in the search for it. Then several must agree what it
+        is and that the one before it is too early: whoever could name another block would choose what is on the board."""
+        if moment not in self.days:
+            low, seen = self._search(moment)
+            before, at = self.agreed(f"Ethereum block {low}", lambda one: [
+                (int(b["timestamp"], 16), b["hash"].lower(), b["mixHash"].lower()) for b in one.blocks([max(low - 1, 0), low])], state=False)
+            if not before[0] < moment <= at[0]:
+                false = [n for n, (true, *_) in ((low - 1, before), (low, at)) if seen.get(n, true) != true]
+                for about in map(hex, false) if false else ["finalized"]:
+                    self.lied(about, "eth_getBlockByNumber")
+                raise witness.Differ(f"block {low} is not the first one after {datetime.fromtimestamp(moment, timezone.utc):%Y-%m-%d %H:%M:%S}, as one node said")
+            self.days[moment] = Block(low, *at[:2]), at[2]
+        return self.days[moment]
+
+    def _search(self, moment: int) -> tuple[int, dict[int, int]]:
+        self.told.pop(("eth_getBlockByNumber", "finalized"), None)
+        for _ in list(self.block_nodes):  # one that is behind, or says it is, must not hold up everybody
+            head = self.blocks(["finalized"])[0]
+            high, late = int(head["number"], 16), int(head["timestamp"], 16) - moment
+            if late >= 0:
+                break
+            self.told.pop(("eth_getBlockByNumber", "finalized"), None)
+            self.block_nodes.append(self.block_nodes.pop(0))
+        else:
             raise RuntimeError("the first block of this day is not final yet, try again in 20 minutes")
-        low = max(0, high - late // 12 - 1)  # blocks are at least 12 seconds apart
+        low, seen = max(0, high - late // 12 - 1), {}  # blocks are at least 12 seconds apart
         while low < high:
             middle = (low + high) // 2
-            if int(self.blocks([middle])[0]["timestamp"], 16) < moment:
+            seen[middle] = int(self.blocks([middle])[0]["timestamp"], 16)
+            if seen[middle] < moment:
                 low = middle + 1
             else:
                 high = middle
-        found = self.blocks([low])[0]
-        return Block(low, int(found["timestamp"], 16), found["hash"])
+        return low, seen
 
 
 def _result(method: str, row: dict):
@@ -270,6 +320,54 @@ def steady(reader: Reader, turns: dict[str, list], blocks: list[str]) -> set[str
             found = _targets(reader, ask, block)
             good -= {a for a in ask if found.get(a) != turns[a][step][1]}
     return good
+
+
+def code_hash(code: bytes) -> str:
+    return keccak(code).hex()
+
+
+NO_CODE = code_hash(b"")
+
+
+def code_hashes(one: Reader, number: int, addresses: list[str]) -> tuple[int, str, list[str]]:
+    """When a block was made, its hash, and the hashes of all these contracts' code at that block, in one question. A program
+    is sent along that asks for each hash (EXTCODEHASH) and returns them in a row. It is run and not kept. That is a line
+    for each contract instead of its whole code, so every node can be asked. The usual node keeps no old state and is asked for
+    today's, which is the same: deployed code stays as it is. A contract that is not there is no answer, for a node that is
+    behind does not know the youngest."""
+    ask = b"".join(b"\x73" + bytes.fromhex(a[2:]) + b"\x3f\x61" + (32 * i).to_bytes(2, "big") + b"\x52" for i, a in enumerate(addresses))
+    ask += b"\x61" + (32 * len(addresses)).to_bytes(2, "big") + b"\x5f\xf3"
+    old = one.state_nodes[0] in ARCHIVES
+    block, words = one._batch(one.state_nodes, [("eth_getBlockByNumber", [hex(number), False]),
+                                                ("eth_call", [{"data": "0x" + ask.hex()}, hex(number) if old else "latest"])])
+    hashes = [words[i : i + 64].lower() for i in range(2, len(words), 64)]
+    if block["number"] != hex(number) or len(hashes) != len(addresses) or {"0" * 64, NO_CODE} & set(hashes):
+        raise ValueError("not the hashes that were asked for")
+    return int(block["timestamp"], 16), block["hash"].lower(), hashes
+
+
+def confirmed(about: str, addresses: list[str], number: int, **more) -> tuple[int, str, dict[str, str], list[str]]:
+    """The same as at least two nodes say it, and which ones."""
+    with ThreadPoolExecutor(1) as pool:
+        (moment, name, hashes), names = witness.agree(about, [chain.RPC, *ARCHIVES], lambda url: code_hashes(Reader(url, pool, SHORT), number, addresses), **more)
+    return moment, name, dict(zip(addresses, hashes)), names
+
+
+def confirm(reader: Reader, day: date, block: Block, tasks: list[Task], codes: dict[str, bytes]) -> None:
+    """The code of each contract on a board, and which program each proxy points to. Whoever could change the second would lend
+    the calls and the fees of a busy proxy to a program of his own."""
+    hashes = reader.agreed(f"the {len(codes)} contracts on the board of {day}", lambda one: code_hashes(one, block.number, sorted(codes)), state=False)[2]
+    proxies, at = {t.at: t.address for t in tasks if t.at != t.address}, hex(block.number)
+    behind = reader.agreed(f"the {len(proxies)} proxies on the board of {day}", lambda one: {
+        a: program for a, (program, _) in follow(one, sorted(proxies), at, at).items()}) if proxies else {}
+    false = [a for a, true in zip(sorted(codes), hashes) if code_hash(codes[a]) != true]
+    turned = [a for a in proxies if behind[a] != proxies[a]]
+    for a in false:
+        reader.lied(a, "eth_getCode")
+    for a in turned:
+        reader.lied(a, "eth_getStorageAt", "eth_getCode")
+    if false or turned:
+        raise witness.Differ(f"one Ethereum node told something else than the others about {', '.join(false + turned)}. The board of {day} is made again without it")
 
 
 def _slots(code: bytes) -> list[str]:
@@ -386,6 +484,25 @@ def pick_calls(calls: dict[str, list[dict]], main: str, others: list[str]) -> li
     return [call for *_, call in sorted(found, key=lambda f: f[:2])[:MAX_CALLS]]
 
 
+class NothingToSolve(Exception):
+    """An order cannot open this contract. The message says why."""
+
+
+def other_node_next(make):
+    """When it fails, the next try begins with the next node. One that sends nonsense could hold it up for ever otherwise."""
+    @functools.wraps(make)
+    def tried(*args, **more):
+        try:
+            return make(*args, **more)
+        except NothingToSolve:
+            raise
+        except Exception:
+            Reader.turn += 1
+            raise
+    return tried
+
+
+@other_node_next
 def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: int = 14, limit: int = 200,
                 keep: Path | None = None, coin_price=None) -> Board:
     """`keep` is a folder for what later boards need too. `coin_price` reads the subnet's coin (orders.py); without it
@@ -407,7 +524,7 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
                 say(f"what was burned until {spent[-1].day}")
             price = fees.prices(spent)
         old, now = hex(start), hex(first.number)
-        seed = first.hash if day < RANDAO_SINCE else reader.blocks([first.number])[0]["mixHash"]
+        seed = first.hash if day < RANDAO_SINCE else reader.first(midnight)[1]
         numbers = choose(seed, start + 1, first.number, blocks)
         say(f"block {first.number} {first.hash}, reading {len(numbers)} blocks from {start}")
 
@@ -491,6 +608,9 @@ def build_board(day: date, rpc_url: str | None = None, blocks: int = 300, days: 
                     tasks.append(task)
         tasks.sort(key=lambda t: (-t.worth, t.at))
         counts["tasks"] = len(tasks)
+        if tasks:
+            say(f"{len(tasks)} tasks, asking several nodes for the code of those that count")
+            confirm(reader, day, first, tasks[:limit], {t.address: running[t.at][1] for t in tasks[:limit]})
         board = Board(day.isoformat(), first, tasks[:limit], unsure, dict(counts), price)
         say(f"{len(tasks)} tasks, {len(board.tasks)} on the board, digest {board.digest[:16]}")
         return board
@@ -513,17 +633,15 @@ def known_compiler(code: bytes, solcs: set[str]) -> bool:
 PUBLIC = "its source is public already"
 
 
-class NothingToSolve(Exception):
-    """An order cannot open this contract. The message says why."""
-
-
+@other_node_next
 def look_up(address: str, moment: float) -> tuple[Task, Block]:
     """The contract that a buyer named, as it was in the first final Ethereum block after his order. Its worth is his
     order alone, so it has none here: with the points for users and size an order would be the cheap way to plant."""
     with ThreadPoolExecutor(4) as pool:
         reader = Reader(None, pool)
         block = reader.first_block(math.ceil(moment))
-        program, code = follow(reader, [address], hex(block.number), hex(block.number))[address]
+        at = hex(block.number)
+        program, code = reader.agreed(f"the contract {address} at block {block.number}", lambda one: follow(one, [address], at, at)[address])
     if not code:
         raise NothingToSolve("there is no contract at this address")
     if not known_compiler(code, _versions()):

@@ -32,10 +32,11 @@ from eth_utils import to_checksum_address
 
 from . import orders, wire
 from .behaviour import Call
-from .board import Block, Board, NothingToSolve, Task, build_board, look_up, shape
-from .chain import code_at, old
+from .board import Block, Board, NothingToSolve, Task, build_board, code_hash, confirmed, look_up, shape
+from .chain import code_with, old
 from .ledger import Entry, Ledger, Payment, points
 from .score import BEHAVIOUR, OTHER, Verdict, judge, judge_apart
+from .witness import HOUR, Unsettled
 
 SEED_DELAY = 25  # the questions come from a block this much younger than the commitment
 PROVEN, NEWCOMERS = 300, 120  # seconds of a round for looks: at answers of miners who were paid before, of all others
@@ -44,9 +45,10 @@ CHECKS = 10  # answers of one miner that hold their place while they wait for th
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
 WALK = 60  # seconds a round waits for the miners' lists, for contracts that buyers named and for a new board; the slower ones go on meanwhile
 STEP = 300  # blocks searched for orders at a time
-OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 20 questions to public nodes
+OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 25 questions to public nodes
 AGAIN = 150  # blocks until a contract is looked up again that could not be read
 WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
+SINGLE = 600  # seconds until the other Ethereum nodes are asked again when only one had answered
 STRIKES = 5  # useless answers in a row, after which a miner waits a day
 DAY = 7200
 OPEN_DAYS = 14
@@ -111,6 +113,9 @@ class Validator:
         self.orders_from, self.searching = orders_from, None  # who tells a late validator where to look first, and the search of the rest
         self.maker, self.making = ThreadPoolExecutor(1), None  # boards that are missing, being made
         self.programs: dict[str, str] = {}  # address -> its program, for boards that do not name it
+        self.hashes: dict[str, tuple[str, float, str]] = {}  # address -> hash of its code as several nodes say it, until when that holds,
+        self.vouched: dict[str, float] = {}  # and the node's name if it was only one; digest of a board -> until when it holds
+        self.patience: float = HOUR  # how long nobody is paid when only one node answers (witness.py)
         self.now, self.hurry = 0, False
         # Only on the main network the coin has a price that means anything (fees.py).
         self.coin_price = partial(orders.coin_price, network, netuid) if network == "finney" else None
@@ -141,7 +146,7 @@ class Validator:
             try:
                 build_board(day, keep=self.folder / "fees", coin_price=self.coin_price).save(self.folder / "boards" / f"{day}.json")
             except Exception as problem:
-                self.say(f"the board of {day} has to wait: {str(problem)[:160]}")
+                self.say(f"the board of {day} has to wait: {str(problem)[:400]}")
 
     def open_tasks(self) -> None:
         """Everything on the open boards, at the price and the state of the oldest one that shows it, and everything that a
@@ -149,6 +154,7 @@ class Validator:
         today too. What opened a contract first fixes its state."""
         tasks, programs = {}, {}
         for board in self.boards():
+            self.vouch(board)
             for task in board.tasks:
                 contract = task.address.lower()
                 if contract in tasks or programs.setdefault(self.program(task, board.block), contract) != contract:
@@ -166,6 +172,30 @@ class Validator:
         self.tasks = {contract: task for contract, task in self.tasks.items() if contract in waits} | tasks
         for contract, (task, *_) in tasks.items():
             self.books.ledger.worth[contract] = task.worth + sum(points(o["alpha"]) for o in self.fresh_orders() if self.meant(o) == contract)
+
+    def vouch(self, board: Board) -> None:
+        """Before a board is used, several nodes must agree on its block and on the code of all its contracts. After a start once
+        for each board, with one question to each node, also for boards made by a version that did not ask."""
+        if self.vouched.get(board.digest, 0) > time.monotonic() or not board.tasks:
+            return
+        found = self.learn(f"the {len(board.tasks)} contracts on the board of {board.day}", sorted({t.address.lower() for t in board.tasks}), board.block.number)
+        until, single = self.hashes[board.tasks[0].address.lower()][1:]
+        if found != (board.block.timestamp, board.block.hash.lower()):
+            if single:
+                raise Unsettled(f"only {single} answers about the board of {board.day}, and it names another block than the board")
+            file = self.folder / "boards" / f"{board.day}.json"
+            if not self.fixed_board and file.exists():
+                file.replace(file.with_suffix(".false"))  # and it is made again
+            raise NoBoard(f"the board of {board.day} rests on a block that is not the one of the other Ethereum nodes")
+        self.vouched[board.digest] = until
+
+    def learn(self, about: str, addresses: list[str], block: int) -> tuple[int, str]:
+        """What the code of these contracts must be, by its hash. Raises when the nodes differ or only one answers."""
+        moment, name, hashes, names = confirmed(about, addresses, block, patience=self.patience, say=self.say)
+        single = len(names) < 2
+        for address, true in hashes.items():
+            self.hashes[address] = true, time.monotonic() + SINGLE if single else float("inf"), names[0] if single else ""
+        return moment, name
 
     def program(self, task: Task, block: Block) -> str:
         """Equal code has an equal one. The boards before December 26 do not say it, so there it comes from the code."""
@@ -253,7 +283,7 @@ class Validator:
                     self.say(f"the order for {order['contract'][:10]} opens nothing: {problem}")
                 except Exception as problem:
                     found.append((order, {"again": now + AGAIN}))
-                    self.say(f"{order['contract'][:10]} cannot be looked up now: {str(problem)[:120]}")
+                    self.say(f"{order['contract'][:10]} cannot be looked up now: {str(problem)[:400]}")
             return found
 
         now = self.now
@@ -312,18 +342,23 @@ class Validator:
         return entry.digest + entry.hotkey
 
     def code(self, address: str, block: int) -> bytes:
-        """The chain's own copy is asked for once per contract. Deployed code stays as it is, so today's will do, which
-        every node has. An archive is asked when the contract is gone or the usual node does not answer."""
-        file = self.folder / "code" / f"{address.lower()}.hex"
-        if not file.exists():
-            try:
-                code = code_at(address)
-            except RuntimeError:
-                code = b""
-            code = code or code_at(address, block, archive=True)
+        """What answers are held against. It may come from any node, if it has the hash that several of them agree on. The copy
+        in the folder is held to that too."""
+        address = address.lower()
+        if self.hashes.get(address, ("", 0.0))[1] <= time.monotonic():
+            self.learn(f"the code of {address}", [address], block)
+        (true, _, single), file = self.hashes[address], self.folder / "code" / f"{address}.hex"
+        code = bytes.fromhex(file.read_text()) if file.exists() else None
+        if code is None or code_hash(code) != true:
+            if code is not None:
+                if single:
+                    raise Unsettled(f"only {single} answers about {address}, and it says another code than the one we hold")
+                paid = sum(p.points for p in self.books.ledger.payments if p.contract == address)
+                self.say(f"THE CODE WE HELD FOR {address} IS NOT THE ONE ON THE CHAIN. It is read again. {paid:.2f} points were paid on it")
+            code = code_with(true, address, block, not single, self.say)
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(code.hex())
-        return bytes.fromhex(file.read_text())
+        return code
 
     def lines(self, now: int, *, all_of_them: bool = False) -> dict[str, list[Entry]]:
         """The answers that wait for each contract, the oldest promise first, up to the first exact one. No place in line
@@ -370,15 +405,16 @@ class Validator:
             entry = min(in_time, key=lambda e: (self.used(e.hotkey)[0], e))
             seen.add(self.key(entry))
             began, (seed, _) = time.monotonic(), await wire.raw_block(chain, entry.block + SEED_DELAY)
-            await asyncio.to_thread(self.look, entry, seed, now)
-            self.used(entry.hotkey)[0] += time.monotonic() - began
+            if await asyncio.to_thread(self.look, entry, seed, now):
+                self.used(entry.hotkey)[0] += time.monotonic() - began
             self.settle(now)
             taken[entry.hotkey in proven] += time.monotonic() - start  # with the bookkeeping: among many promises it is the larger part
 
     def fetch(self, entry: Entry) -> dict:
         return json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
 
-    def look(self, entry: Entry, seed: str, now: int) -> None:
+    def look(self, entry: Entry, seed: str, now: int) -> bool:
+        """False when only the Ethereum nodes are to blame. Then the time does not count for the miner."""
         started = time.time()
         self.absent.discard(self.key(entry))
         try:
@@ -389,27 +425,34 @@ class Validator:
             self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: no answer ({str(problem)[:80]})")  # have named the same file
             self.books.entries.pop(self.key(entry))
             self.strike(entry.hotkey, now)
-            return
+            return True
         except Exception as problem:
             self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {str(problem)[:120]}")
             self.absent.add(self.key(entry))
-            return
+            return True
         task, block, _ = self.tasks[entry.contract]
         try:
             verdict = judge(answer, self.code(task.address, block.number))
         except Exception as problem:
-            return self.failed(entry, seed, problem, now)
+            self.failed(entry, seed, problem, now)
+            return not isinstance(problem, Unsettled)
         self.decide(entry, seed, started, verdict, long=verdict.why == OTHER)
+        return True
 
     def decide(self, entry: Entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
         self.books.trouble.pop(entry.digest, None)
         self.books.looked[entry.digest] = {"long": long, "seed": seed, "seconds": round(time.time() - started, 1), **verdict.as_dict()}
+        if single := self.hashes.get(entry.contract, ("", 0.0, ""))[2]:
+            self.books.looked[entry.digest]["unchecked"] = f"only {single} confirmed the contract's code"
 
     def failed(self, entry: Entry, seed: str, problem: Exception, now: int) -> None:
-        """A node that is down, or an answer made to break the check. It is tried again and keeps its place until then."""
+        """A node that is down, or an answer made to break the check. It is tried again and keeps its place until then. Where the
+        nodes are silent about the contract's code or differ, the answer is not to blame, and it is tried as often as it takes."""
         tried = self.books.trouble.get(entry.digest, [0, 0])[0]
-        self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: could not be checked ({str(problem)[:120]})")
-        if tried < len(WAITS):
+        self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: could not be checked ({str(problem)[:400 if isinstance(problem, Unsettled) else 120]})")
+        if isinstance(problem, Unsettled):
+            self.books.trouble[entry.digest] = [tried, now + WAITS[0]]
+        elif tried < len(WAITS):
             self.books.trouble[entry.digest] = [tried + 1, now + WAITS[tried]]
         else:
             self.decide(entry, seed, time.time(), Verdict(0.0, why=f"could not be checked {tried + 1} times"))
@@ -443,7 +486,7 @@ class Validator:
         self.books.verdicts.append({"contract": entry.contract, "hotkey": entry.hotkey, "block": entry.block, "digest": entry.digest,
                                     "judged": now, "points": round(gained, 4), **verdict})
         self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {verdict['score']:.3f} ({verdict['why'].splitlines()[0][:90]}) "
-                 f"-> {gained:.2f} points")
+                 f"-> {gained:.2f} points" + (f". CHECK MISSING: {verdict['unchecked']}" if "unchecked" in verdict else ""))
 
     def ahead(self, now: int) -> list[Payment]:
         """What is decided but stands behind a long check. Where nobody has looked yet it ends: that could be the original

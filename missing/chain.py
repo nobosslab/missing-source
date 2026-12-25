@@ -1,8 +1,12 @@
 """Reading Ethereum over plain JSON-RPC."""
+import json
 import os
 import time
 
 import httpx
+from eth_hash.auto import keccak
+
+from .witness import Unsettled, company, put_aside, usable
 
 RPC = os.environ.get("ETH_RPC", "https://ethereum-rpc.publicnode.com")
 # These serve old state without a key. The first one is used, the others stand in.
@@ -12,7 +16,22 @@ ARCHIVES = [
     "https://rpc.mevblocker.io",
     "https://eth-mainnet.public.blastapi.io",
 ]
+LONGEST, BYTES = 60, 2**26  # seconds and bytes of one reply; four full blocks are about 8 MB
 _http = httpx.Client(timeout=40, limits=httpx.Limits(max_connections=8))
+
+
+def post(http: httpx.Client, url: str, body, timeout: float):
+    """The timeout of httpx is for each piece. A node that sends a byte now and then could hold a caller for ever."""
+    end, raw = time.monotonic() + LONGEST, bytearray()
+    with http.stream("POST", url, json=body, timeout=timeout) as reply:
+        for piece in reply.iter_bytes():
+            raw += piece
+            if time.monotonic() > end or len(raw) > BYTES:
+                raise httpx.ReadTimeout("the reply does not end")
+        if not isinstance(said := json.loads(raw), list):  # an error for the whole batch
+            reply.raise_for_status()
+            raise ValueError(str(said)[:200])
+    return said
 
 
 def rpc_many(calls: list[tuple[str, list]], url: str | None = None) -> list:
@@ -21,9 +40,7 @@ def rpc_many(calls: list[tuple[str, list]], url: str | None = None) -> list:
     error: object = None
     for attempt in range(5):
         try:
-            answer = _http.post(url or RPC, json=body)
-            answer.raise_for_status()
-            rows = {row["id"]: row for row in answer.json()}
+            rows = {row["id"]: row for row in post(_http, url or RPC, body, 40)}
             bad = [row["error"] for row in rows.values() if "error" in row]
             if bad:
                 raise RuntimeError(bad[0])
@@ -44,7 +61,7 @@ def rpc(method: str, *params, url: str | None = None):
 
 def old(method: str, *params):
     """The same for old state: the first archive that answers."""
-    for url in ARCHIVES:
+    for url in usable(ARCHIVES):
         try:
             return rpc(method, *params, url=url)
         except RuntimeError as problem:
@@ -55,3 +72,26 @@ def old(method: str, *params):
 def code_at(address: str, block: int | str = "latest", *, archive: bool = False) -> bytes:
     tag = hex(block) if isinstance(block, int) else block
     return bytes.fromhex((old if archive else rpc)("eth_getCode", address, tag)[2:])
+
+
+def code_with(true: str, address: str, block: int, sure: bool = True, say=print) -> bytes:
+    """The code that has this hash, from whichever node gives it. Deployed code stays as it is, so today's will do, which every
+    node has. The archives are asked at the block, in case the contract is gone. Not `sure`: only one node told the hash, so
+    another code is one word against another."""
+    end: object = None
+    for url, tag in [(RPC, "latest"), *((url, hex(block)) for url in ARCHIVES)]:
+        if url not in usable([url, *ARCHIVES]):
+            continue
+        try:
+            code = bytes.fromhex(rpc("eth_getCode", address, tag, url=url)[2:])
+        except (RuntimeError, ValueError, TypeError) as problem:
+            end = problem
+            continue
+        if keccak(code).hex() == true:
+            return code
+        if code and not sure:
+            raise Unsettled(f"{company(url)} gives another code for {address} than the only node that told its hash")
+        if code:  # none at all can mean that it is gone, or that the node does not have that block
+            say(f"{company(url)} gives a false code for {address}, the other Ethereum nodes agree on another. It is left out for a day")
+            put_aside(company(url))
+    raise Unsettled(f"no Ethereum node gives the code of {address}: {end}")

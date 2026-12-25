@@ -24,7 +24,7 @@ def site(world, tmp_path, monkeypatch):  # noqa: F811
     board = Board("2026-12-24", Block(1, 1, "0x"), [
         Task(answer(name)["address"].lower(), answer(name)["address"].lower(), 3, 100, 100, "0.8.24", worth) for name, worth in WORTH.items()])
     board.save(folder / "boards" / "2026-12-24.json")
-    monkeypatch.setattr("missing.validator.code_at", lambda address: bytes.fromhex((world.books / "code" / f"{address}.hex").read_text()))
+    monkeypatch.setattr("missing.validator.code_with", lambda true, address, block, sure, say: bytes.fromhex((world.books / "code" / f"{address}.hex").read_text()))
     plain = chain.metagraph
 
     async def metagraph(netuid):
@@ -226,6 +226,23 @@ def test_a_contract_that_an_order_opened_is_judged_again(world, site, anywhere, 
     monkeypatch.setattr("missing.validator.look_up", down)
     good, text = site.audit()
     assert "1 not repeated" in text and "did not answer: 1" in text
+
+
+def test_a_node_that_the_others_contradict_does_not_stop_the_audit(world, site, monkeypatch):  # noqa: F811
+    from missing import validator, witness
+
+    two_miners(world)
+    site.publish()
+    honest, tries = validator.confirmed, []
+
+    def confirmed(about, *args, **more):
+        tries.append(more["patience"])
+        if len(tries) == 1:
+            raise witness.Differ("Ethereum nodes differ")
+        return honest(about, *args, **more)
+
+    monkeypatch.setattr(validator, "confirmed", confirmed)
+    assert site.audit()[0] and set(tries) == {0}  # nobody is paid here, so it does not wait for a second node either
 
 
 def test_slow_repeats_the_long_check_and_the_boards(world, site, monkeypatch):  # noqa: F811

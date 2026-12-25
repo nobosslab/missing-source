@@ -146,6 +146,8 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | a server that sends one byte now and then | 0, after 30 seconds the file counts as absent | `test_wire.py` |
 | send the validator into its own network | 0, only public addresses, and only the one that was checked | `test_wire.py` |
 | import files from the validator's disk | 0, the compiler runs in an empty folder with a time limit | `test_score.py` |
+| run one of the five public Ethereum nodes, and show another code for a contract, or a busy proxy that points to a program of yours, or fees that nobody burned | 0. Nodes of other companies are asked too. When they differ nobody is paid, and the next try goes without the one that is outvoted | `test_witness.py`, 7 lies, each told always and only once |
+| run two of them, and tell the same lie | nothing while three others answer, unless it is about the burned fees. **Full pay when at most one other answers**, see [known limits](#known-limits) | `test_witness.py` |
 | copy other validators' weights | commit-reveal is on, so weights open an epoch later and a copy is always old | `test_chain.py`, reads the test network |
 
 Writing these tests showed faults that were open until December 24, 2026: a deeply nested file stopped the whole round for
@@ -247,8 +249,21 @@ reader may not be a friend. So:
   largest from January 6 to 8, 2027, when the boards with the old worth close.
 - The mirror's missing date matters for orders too. If a maker publishes the source there after an order, a validator that
   looks the order up later opens nothing. `missing audit` then says "public by now", not "differs".
-- Everything from Ethereum is read from public nodes, and one that lies is not noticed by the validator that asked it. Its
-  board then has another digest than everybody else's.
+- **Ethereum is read from five free public nodes, and no single one is believed where money hangs on it** (`missing/witness.py`).
+  At least two companies' nodes must say the same about the first block of a day, the code of each contract on a board or in an
+  order, the program behind each proxy, the fees that were burned and the price of TAO. When they differ, nobody is paid on it.
+  The validator says who stands against whom, leaves out whoever is outvoted for a day, and tries again minutes later. When only
+  one answers, it waits an hour, then goes on and marks what it pays as not checked. What stays open:
+  - Two nodes that lie together are believed when at most one other answers. The burned fees are much to read, so only two nodes
+    are asked for them, and the others when these differ. If those two lie together, nobody notices.
+  - Which calls were made in the 300 blocks, how old the senders are, and whether a proxy pointed elsewhere in between, one node
+    says alone. It can leave a contract out, so that a right answer for it is not paid, or invent calls for one of its own.
+    From the board of December 26 on invented calls bring next to nothing, because the burned fees limit the worth. A validator
+    that makes the boards before that one late has no such limit for them.
+  - The long check reads its state from one node. A lie there can move the score of an answer that is not exact, between 0 and 0.5.
+  - A board made from such a lie has another digest than an honest one. But all validators ask the same node first, so one lie can reach
+    them all. Whoever has an Ethereum node of his own names it in `ETH_RPC`; it is then
+    asked first for the blocks.
 - An order that names a proxy counts when a validator has looked it up. If the public nodes refuse one validator for half an hour, it
   can pay an answer from that time without the order.
 - One new miner can hold up others by about ten minutes a day, and each further registered seat by as much. A seat costs
