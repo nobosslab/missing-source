@@ -84,6 +84,7 @@ figcaption { font-size: 15px; line-height: 1.4; margin-top: 8px; }
 
 /* the film */
 .film > * { max-width: 1240px; margin-inline: auto; }
+.film .since { padding-top: 24px; }
 .screen { margin-top: 40px; padding: clamp(10px, 1.6vw, 22px); filter: drop-shadow(0 2px 2px rgb(0 0 0 / .3)); }
 .screen video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #111; }
 .screen .tape.a { left: -34px; top: 10px; rotate: -44deg; } .screen .tape.b { right: -34px; top: 10px; rotate: 42deg; }
@@ -219,7 +220,7 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
   .top nav a:nth-child(n+4) { display: none; } .top .proof { font-size: 13.5px; line-height: 1.35; }
   .first .tape { width: 64px; height: 22px; } .first .tape.a { left: -22px; top: 8px; } .first .tape.b { right: -22px; top: 6px; }
   .wider { display: none; } .press .go { order: -1; } .go { flex-direction: column; align-items: stretch; gap: 10px; } .go .button { font-size: 19px; } .go span { font-size: 15px; } .first-body { row-gap: 16px; }
-  .film.wall { padding-inline: 0; } .film h2 { padding-inline: var(--side); } .screen { padding: 8px 0; } .screen .tape { display: none; }
+  .film.wall { padding-inline: 0; } .film h2, .film .since { padding-inline: var(--side); } .screen { padding: 8px 0; } .screen .tape { display: none; }
   .in { display: none; } .excerpt pre { font-size: 11.2px; line-height: 2.1; padding-left: 12px; margin-left: -12px; }
   .portrait img { height: 150px; } .first .what { font-size: 24px; max-width: none; margin-top: 16px; } .first-body { margin-top: 34px; }
   .stamp.big { position: relative; right: auto; top: auto; display: block; width: max-content; font-size: 66px; margin: 34px auto -132px; rotate: 2deg; }
