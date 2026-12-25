@@ -62,7 +62,18 @@ uv sync
 uv run missing check examples/truebit.json     # exact: YES
 ```
 
-or press the button on the [page](https://nobosslab.com/missing-source/): it runs the Solidity compiler in your browser.
+The compiler proves the program, not the words. A miner can write "safe" in a comment, or call a function `checkOwner` that checks
+nothing. So this shows a source without the miner's comments:
+
+```sh
+uv run missing read examples/truebit.json --html page.html     # or an address, or no --html to read it in the terminal
+```
+
+Names that fit an id in the deployed code are bold, all others are pale: they are the miner's word. What is not in the program is
+shaded, a constructor for example. The comments lie closed at the end. The page cannot tell whether a function does what
+its name says. [What else it cannot do](docs/MECHANISM.md#known-limits).
+
+To check a source without installing anything, press the button on the [page](https://nobosslab.com/missing-source/): it runs the Solidity compiler in your browser.
 
 The chain holds 8,721 bytes for this contract, and 8,668 of them are compared. The other 53 are a note that the compiler
 adds at the end: a hash of the source text, comments included. Nobody can rebuild it without the lost file, and it never runs.
@@ -156,6 +167,7 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 | `missing/score.py`, `ledger.py` | one answer → a number; many answers → who is paid |
 | `missing/wire.py`, `orders.py` | promises, files, buyers' orders |
 | `missing/validator.py`, `miner.py` | the two programs people run |
+| `missing/reading.py` | a source without the miner's comments, and which names the chain confirms |
 | `missing/audit.py` | judges everything again and compares it with what we published |
 | `missing/kit.py`, `names.py`, `PROMPT.md` | tools and instructions for the solver |
 
@@ -167,6 +179,7 @@ You need a registered hotkey and any place that serves files over https (GitHub 
 uv run missing board                      # the open contracts, best paid first
 uv run missing show 0x…                   # settings, names, storage, one basic block per line
 uv run missing check answer.json          # the validator's own check, with the first real differences
+uv run missing read answer.json           # what is left of it for a reader when your comments are gone
 uv run python -m missing.miner --netuid 763 --wallet W --url https://you.example/answers \
     --board board.json --solver "./solve.sh" --after "./upload.sh"
 ```
@@ -208,7 +221,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 144 tests, offline, about a minute
+uv run pytest            # 215 tests, offline, about a minute
 uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

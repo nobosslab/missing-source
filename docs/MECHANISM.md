@@ -139,7 +139,7 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | write the bytecode down as raw assembly, one line for each instruction | 0: only compilers before 0.5 allow it, and no compiler before 0.5.9 names itself in the code. Where the code names none: 0.018, though every byte agrees | `test_score.py` |
 | an empty contract, or one that always reverts | under 0.01 | `test_attacks.py` |
 | the right source plus a hidden extra function | 0, and the verdict names the function | `test_attacks.py` |
-| **the right source with a false comment** ("safe", and it is not) | **full pay. No rule stops it**, see [known limits](#known-limits) | none |
+| **the right source with a false comment** ("safe", and it is not) | **full pay. No rule stops it.** `missing read` shows the source without the miner's words, see [known limits](#known-limits) | `test_reading.py`, for the page |
 | flood validators with junk | 0. A miner without a point can hold up others by about ten minutes a day | `test_round.py` |
 | junk that takes long to check | 0. Exact answers behind it are paid before it is checked | `test_round.py`, 30 slow answers in front |
 | an answer made to crash the check, or to run for hours | 0. It is tried five more times and stopped after 30 minutes each time. Only its own contract waits | `test_round.py`, `test_score.py` |
@@ -229,9 +229,15 @@ reader may not be a friend. So:
 
 - **A false comment in a right source gets the full score.** A compiler does not read names and comments. Function names can be
   checked through their four-byte ids, the rest is the miner's reading, and our prompt asks to mark guesses as guesses.
-  What we propose, not built: show every source without the miner's comments first, mark the names that the ids confirm,
-  and put the comments behind a button that says "the miner's words, checked by nobody". A lie then has no place where a
-  hurried reader looks.
+  No rule can take the pay away, so there is a way to read an answer that does not lean on the miner's words:
+  `missing read ADDRESS --html page.html` (`missing/reading.py`). It takes the comments out, compiles what is left and shows
+  only that. A name is bold when an id in the deployed code fits it, and pale when it is the miner's word. Shaded is what the
+  deployed code does not contain: constructors, starting values, other contracts in the file, a `require(true)` that the compiler
+  dropped. The comments lie closed at the end, under "The miner's words. Nobody has checked them."
+  **What it still cannot do.** An id has four bytes, so a search finds other names that fit; the page says so, and names those that no
+  public list has. It does not know whether a function does what its name says: an `onlyOwner` that checks the wrong thing is
+  only pale. Without the optimizer the compiler keeps useless checks, and then they are not shaded. The search for dropped checks stops after a minute (`--seconds`); the page says so when it did. And it helps only those who use it:
+  whoever opens the miner's file itself reads the miner's comments first.
 - The behaviour score says "these calls agreed", not "these programs are equal". That is why it pays half at most.
 - Contracts not written in Solidity, or without solc's version note (it exists since 0.5.9), are left out.
 - A source that names all functions but fills them with assembly still gets full pay when every byte agrees. The verdict

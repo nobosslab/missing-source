@@ -4,11 +4,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import kit
+import httpx
+
+from . import kit, reading
 from .build import Rejected, Trouble, build
 from .bytecode import listing, solc_version, split_metadata
 from .chain import code_at
@@ -71,6 +74,40 @@ def check(args) -> None:
         return
     _explain(args, answer, chain, built.selectors)
     sys.exit(1)
+
+
+def _answer(args) -> tuple[dict, str]:
+    """An answer from a file, or for an address the best one that our validator has judged. And its digest."""
+    from .wire import Unreachable, digest, fetch  # slow to load, and only needed here
+
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", args.answer):
+        raw = Path(args.answer).read_bytes()
+        return json.loads(raw), digest(raw)
+    try:
+        reply = httpx.get(f"{args.published}/verdicts/one.json", timeout=40)
+        reply.raise_for_status()
+        judged = [v for v in reply.json()["verdicts"] if v["contract"] == args.answer.lower()]
+        if not judged:
+            raise SystemExit(f"no published answer for {args.answer}; name a file instead")
+        name = max(judged, key=lambda v: v["score"] or 0)["digest"]
+        return json.loads(fetch(args.answers, name)), name
+    except (httpx.HTTPError, Unreachable, KeyError, TypeError, ValueError) as problem:
+        raise SystemExit(f"the published answer could not be fetched: {problem}") from None
+
+
+def read(args) -> None:
+    try:
+        answer, name = _answer(args)
+        if not isinstance(answer, dict) or not re.fullmatch(r"0x[0-9a-fA-F]{40}", str(answer.get("address"))):
+            raise Rejected("this is not an answer: it names no address")
+        view = reading.read(answer, _code(answer["address"], args.data), Names(args.data, not args.offline), name, args.seconds)
+    except (Rejected, Trouble, OSError, ValueError, RecursionError) as problem:
+        raise SystemExit(f"cannot be shown: {reading.plain(str(problem))}") from None
+    if args.html:
+        args.html.write_text(reading.html(view), encoding="utf-8")
+        print(f"{args.html}: {reading.status(view)}\n{reading.summary(view)}")
+    else:
+        print(reading.text(view, sys.stdout.isatty() and "NO_COLOR" not in os.environ, args.words))
 
 
 def _explain(args, answer: dict, code: bytes, signatures: dict[str, str]) -> None:
@@ -198,6 +235,15 @@ def main() -> None:
     two.add_argument("--around", type=int, default=4, help="equal instructions shown around each")
     two.add_argument("--quick", action="store_true", help="do not try other settings")
     two.set_defaults(run=check)
+    seven = todo.add_parser("read", help="show an answer without the miner's comments, and which names the deployed code confirms")
+    seven.add_argument("answer", metavar="ADDRESS_OR_FILE", help="for an address, the best answer that our validator has judged")
+    seven.add_argument("--html", type=Path, metavar="FILE", help="write one page that needs no script and nothing from outside")
+    seven.add_argument("--words", action="store_true", help="print the miner's comments too, at the end")
+    seven.add_argument("--seconds", type=float, default=reading.PATIENCE, help="how long to try which lines could be left out without changing the program")
+    seven.add_argument("--published", default="https://nobosslab.github.io/missing-source-answers", metavar="URL", help="where verdicts lie")
+    seven.add_argument("--answers", default="https://raw.githubusercontent.com/nobosslab/missing-source-answers/main", metavar="URL",
+                       help="where the miners' files lie")
+    seven.set_defaults(run=read)
     three = todo.add_parser("name", help="make up a function name that has a wanted id")
     three.add_argument("id")
     three.add_argument("--args", default="", help='argument types, like "address,uint256"')
@@ -222,7 +268,7 @@ def main() -> None:
                      help="where our verdicts and boards lie; a folder with a copy works too")
     six.add_argument("--folder", type=Path, default=Path("data/audit"), help="what was downloaded is kept here")
     six.set_defaults(run=audit)
-    for each in (one, two):
+    for each in (one, two, seven):
         each.add_argument("--offline", action="store_true", help="use only names and code already fetched")
     args = parser.parse_args()
     args.run(args)

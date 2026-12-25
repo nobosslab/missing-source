@@ -35,6 +35,8 @@ class Built:
     assembly: float  # share of the compiled instructions that come from inline assembly
     inside: set[int] = field(default_factory=set)  # which instructions those are
     warnings: list[str] = field(default_factory=list)
+    maps: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)  # (file, contract) -> its source map and runtime code
+    files: dict[int, str] = field(default_factory=dict)  # the number of a file in those maps -> its name
 
 
 def compiler(version: str) -> str:
@@ -117,7 +119,9 @@ def build(answer: dict) -> Built:
     return Built(
         code=bytes.fromhex(raw["object"]), holes=holes, abi=made["abi"], ast=asts,
         selectors={"0x" + s: signature for signature, s in made["evm"]["methodIdentifiers"].items()},
-        assembly=share, inside=inside,
+        assembly=share, inside=inside, files={s["id"]: f for f, s in out["sources"].items()},
+        maps={(f, n): (c["evm"]["deployedBytecode"].get("sourceMap", ""), c["evm"]["deployedBytecode"]["object"])
+              for f, some in out["contracts"].items() for n, c in some.items()},
     )
 
 
