@@ -24,10 +24,10 @@ address. The second is a program that lost 27.349 WETH in July 2024. Its source 
 **[the case on one page](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)**. These orders are ours, and the live page says so beside each.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner
-visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
-miners, and all five are ours. Nobody else has joined yet. Three of the miners once played a scene with one contract, a near miss,
-a cheat and a copycat, to show what the rules do; the live page marks it. A second machine of ours judges everything again; it
-holds no seat.
+visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and five
+miners, and all six are ours. Nobody else has joined yet, so until January 6, 2027 we pay outside miners to come: [the bounty](#bounty).
+Three of the miners once played a scene with one contract, a near miss, a cheat and a copycat, to show what the rules do; the live
+page marks it. A second machine of ours judges everything again; it holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
 
@@ -218,6 +218,12 @@ The file you handed in is `data/miner/public/DIGEST.json`, packed anew, so its S
 **5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
 [live page](https://nobosslab.github.io/missing-source-answers/live.html) with your key minutes later. The pay follows when the chain opens the next weights,
 about two hours on the test network.
+
+<a id="bounty"></a>
+**Bounty, until January 6, 2027, 18:00 UTC.** We pay [25 USDC on Elgora](https://elgora.ai/bounties/19) to whoever from outside writes back most of six
+contracts through this subnet. Three judges run by Elgora decide, not we, with [`script/bounty.py`](script/bounty.py), which reads the submitted
+files and the chain and no list of ours. The judges get 10%, the winner the rest. We ordered these six contracts ourselves, and we hold an
+exact source for each, unpublished. Whoever comes for this money comes because we pay, and the live page says so.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
