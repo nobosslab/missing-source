@@ -36,8 +36,11 @@ class Miner:
         """Run the solver and keep its answer if it is exact. The check is the validator's own."""
         work = self.folder / "work" / address.lower()
         work.mkdir(parents=True, exist_ok=True)
+        words = shlex.split(command)
+        if words and "/" in words[0]:  # it starts in another folder, so a path is taken from the one we are in
+            words[0] = str(Path(words[0]).expanduser().resolve())
         try:
-            subprocess.run([*shlex.split(command), address], cwd=work, timeout=minutes * 60, check=False)
+            subprocess.run([*words, address], cwd=work, timeout=minutes * 60, check=False)
         except subprocess.TimeoutExpired:
             self.say(f"{address[:10]}: no answer in {minutes:g} minutes")
         file = work / "answer.json"

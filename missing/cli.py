@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -201,12 +202,27 @@ def words(args) -> None:
 
 
 def board(args) -> None:
-    from .board import Board, build_board  # slow to load, and only needed here
+    from .audit import get  # slow to load, and only needed here
+    from .board import Board, build_board
+    from .validator import PUBLISHED
 
-    if not args.out.exists() or args.day:
-        build_board(args.day or datetime.now(timezone.utc).date()).save(args.out)
+    today = datetime.now(timezone.utc).date()
+    if args.own or args.day or not args.out.exists() or Board.load(args.out).day < str(today):
+        day, raw = args.day or today, None
+        for one in [] if args.own else [day] if args.day else [day, day - timedelta(days=1)]:  # today's is there twenty minutes after midnight, UTC
+            with contextlib.suppress(httpx.HTTPError):
+                if raw := get(PUBLISHED, f"boards/{one}.json"):
+                    break
+        if raw:
+            args.out.write_bytes(raw)
+            print("made by our validator; with --own your computer makes the same one from Ethereum")
+        else:
+            try:
+                build_board(day).save(args.out)
+            except (RuntimeError, httpx.HTTPError) as problem:  # witness.Unsettled is one too
+                raise SystemExit(f"No board of {day}: {problem}\nPublic Ethereum nodes are often busy for some minutes. Try again, or without --own take the one we published.")
     made = Board.load(args.out)
-    print(f"{made.day}: {len(made.tasks)} open contracts, {args.out}")
+    print(f"{made.day}: {len(made.tasks)} open contracts, {args.out}, digest {made.digest[:16]}")
     for task in made.tasks:
         behind = f"  behind {task.at}" if task.at.lower() != task.address.lower() else ""
         print(f"{task.worth:8.2f}  {task.address}  {task.users:4} users  {task.live:6} instructions  solc {task.solc}{behind}")
@@ -256,8 +272,9 @@ def main() -> None:
     five.add_argument("--deep", action="store_true", help="three common words too: some minutes instead of seconds")
     five.add_argument("--threads", type=int, help="at most half of the cores are used")
     five.set_defaults(run=words)
-    four = todo.add_parser("board", help="the open contracts of a day, best paid first (takes some minutes)")
+    four = todo.add_parser("board", help="the open contracts of a day, best paid first")
     four.add_argument("--day", type=date.fromisoformat, default=None, help="YYYY-MM-DD, today when left out")
+    four.add_argument("--own", action="store_true", help="make it from Ethereum instead of taking the one our validator published (about four minutes)")
     four.add_argument("--out", type=Path, default=Path("board.json"))
     four.set_defaults(run=board)
     six = todo.add_parser("audit", help="judge again what the subnet has judged and compare, without a key (about a minute)")

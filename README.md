@@ -21,8 +21,8 @@ somebody [asked](https://forum.openzeppelin.com/t/39326) whether it was a scam. 
 address. The second is a program that lost 27.349 WETH in July 2024. Its source was never public; ours shows the missing check:
 **[the case on one page](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)**. These orders are ours, and the live page says so beside each.
 
-**On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
-block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
+**On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner
+visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four
 miners, and all five are ours. Nobody else has joined yet. Three of the miners once played a scene with one contract, a near miss,
 a cheat and a copycat, to show what the rules do; the live page marks it. A second machine of ours judges everything again; it
 holds no seat.
@@ -39,7 +39,7 @@ holds no seat.
 | Go-to-market | 10% | [Pitch](docs/PITCH.md#the-first-user): who comes first, and what has to be true before mainnet |
 
 [b1]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850
-[b2]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8722599
+[b2]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8722892
 [b3]: https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247
 
 ## Check it yourself
@@ -174,19 +174,42 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 
 ## Mine
 
-You need a registered hotkey and any place that serves files over https (GitHub Pages is enough).
+**1. Look and try, without a wallet.**
 
 ```sh
-uv run missing board                      # the open contracts, best paid first
+uv run missing board                      # today's open contracts, best paid first; --own makes the list from Ethereum
 uv run missing show 0x…                   # settings, names, storage, one basic block per line
 uv run missing check answer.json          # the validator's own check, with the first real differences
 uv run missing read answer.json           # what is left of it for a reader when your comments are gone
-uv run python -m missing.miner --netuid 763 --wallet W --url https://you.example/answers \
-    --board board.json --solver "./solve.sh" --after "./upload.sh"
 ```
 
-The solver is any command that gets an address and leaves `answer.json`. Ours is a general AI agent with
-[`PROMPT.md`](missing/PROMPT.md); [`examples/solve.sh`](examples/solve.sh) shows how to plug one in. A better one is what this subnet pays for.
+`answer.json` is one file: address, compiler, settings, sources. [`examples/truebit.json`](examples/truebit.json) is an exact one.
+
+**2. Take a seat.** It costs 0.0005 test TAO (December 25, 2026) and a fee. Test TAO is free: https://taoswap.org/testnet-faucet sends it to any address.
+
+```sh
+uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses and what they hold
+uv run python script/open_subnet.py wallets --netuid 763 --join miner1  # when the test TAO for miner1 has come
+```
+
+**3. Find a place for the files.** Validators fetch your answers over https from a public address. An empty public GitHub repository is enough,
+cloned next to this one, here as `../answers`.
+
+**4. Hand in.** The miner checks the answer, promises its digest on the chain, waits until that block is final, and only then puts the files into
+`data/miner/public` and runs your upload.
+
+```sh
+uv run python -m missing.miner --netuid 763 --wallet miner1 --wallet-path wallets --add answer.json \
+    --url https://raw.githubusercontent.com/YOU/answers/main --after "script/upload.sh data/miner/public ../answers"
+```
+
+**5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
+[live page](https://nobosslab.github.io/missing-source-answers/live.html) with your key minutes later. The pay follows when the chain opens the next weights,
+about two hours on the test network.
+
+**By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
+command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
+[`PROMPT.md`](missing/PROMPT.md). A better one is what this subnet pays for.
 
 ## Validate
 
