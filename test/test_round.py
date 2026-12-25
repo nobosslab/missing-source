@@ -12,7 +12,7 @@ from types import SimpleNamespace as Thing
 import pytest
 
 from missing import orders, wire
-from missing.board import Block, Board, Task
+from missing.board import Block, Board, Task, code_hash
 from missing.ledger import FLOOR, MINERS_WEEK, RETURN, Entry, Payment, points
 from missing.score import OTHER, Verdict
 from missing.validator import DAY, LOOKS, NEWCOMERS, OPEN_DAYS, OPENINGS, SEED_DELAY, STRIKES, Validator
@@ -79,6 +79,12 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(wire, "raw_block", raw_block)
     monkeypatch.setattr(wire, "promised_in", lambda found, hotkey, name: any(p[1:] == (hotkey, name) for p in found))
     monkeypatch.setattr("missing.validator.old", lambda *_, **__: None)  # no state: only exact answers count here
+
+    def confirmed(about, addresses, number, **_):  # what honest nodes say; the others are in test_witness.py
+        there = lambda file: bytes.fromhex(file.read_text()) if file.exists() else b"\x01"
+        return number, "0x", {a: code_hash(there(books / "code" / f"{a}.hex")) for a in addresses}, ["one", "other"]
+
+    monkeypatch.setattr("missing.validator.confirmed", confirmed)
     chain, board = Chain(), Board("test", Block(1, 1, "0x"), tasks)
 
     def publish(parts):
@@ -623,21 +629,24 @@ def test_a_silent_source_of_data_does_not_stop_the_weights(world, tmp_path, monk
 
 
 def test_a_silent_node_does_not_stop_the_weights_either(world, monkeypatch):
-    asked = []
+    from missing import chain
 
-    def code_at(address, block="latest", *, archive=False):
-        asked.append(archive)
-        if archive and len(asked) > 2:
-            return b"\x01"
+    asked, up = [], []
+
+    def rpc(method, address, tag, url):
+        asked.append(url)
+        if url in up:
+            return "0x01"
         raise RuntimeError("the Ethereum node did not answer")
 
     world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
     paid = world.look()[0]
-    monkeypatch.setattr("missing.validator.code_at", code_at)
+    monkeypatch.setattr(chain, "rpc", rpc)
     world.board.tasks.append(Task("0xnew", "0xnew", 3, 100, 100, "0.8.24", 5.0))  # its code is not in the folder yet
-    assert world.look()[0] == paid and asked == [False, True]
-    assert world.look()[0] == paid and asked == [False, True, False, True]  # the archive stands in
-    assert world.look()[0] == paid and len(asked) == 4
+    assert world.look()[0] == paid and asked == [chain.RPC, *chain.ARCHIVES]
+    up.append(chain.ARCHIVES[0])
+    assert world.look()[0] == paid and asked[5:] == [chain.RPC, chain.ARCHIVES[0]]  # the archive stands in
+    assert world.look()[0] == paid and len(asked) == 7
 
 
 def test_who_has_paid_nobody_yet_sends_nothing_without_the_boards(world, monkeypatch):

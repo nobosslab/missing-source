@@ -69,15 +69,22 @@ def read_day(reader, day: date, keep: Path | None = None, coin_price=None) -> Da
     file = keep / f"{day}.json" if keep else None
     if file and file.exists():
         return Day(**json.loads(file.read_text()))
-    before, first = (reader.first_block(midnight(d)) for d in (day - timedelta(days=1), day))
-    seed = reader.blocks([first.number])[0]["mixHash"] + ":fees"
+    before, (first, dice) = reader.first_block(midnight(day - timedelta(days=1))), reader.first(midnight(day))
+    seed = dice + ":fees"
     numbers = choose(seed, before.number - REST, first.number - REST, PER_DAY)
-    burned: Counter = Counter()
-    for one in reader.pool.map(lambda number: _burned_in(*reader.with_receipts(number)), numbers):
-        burned.update(one)
-    held = reader.state([("eth_getStorageAt", [POOL, "0x0", hex(number)]) for number in numbers[::PRICED]])
+
+    def all_burned(one) -> Counter:
+        burned: Counter = Counter()
+        for block in one.pool.map(lambda number: _burned_in(*one.with_receipts(number)), numbers):
+            burned.update(block)
+        return burned
+
+    # This is the limit of what a contract can bring, so two nodes must say the same. Whoever invents calls gains nothing then.
+    burned = reader.agreed(f"what was burned until {day}", all_burned, state=False, large=True)
+    held = reader.agreed(f"the price of TAO until {day}", lambda one: [
+        _tao_per_eth(slot) for slot in one.state([("eth_getStorageAt", [POOL, "0x0", hex(number)]) for number in numbers[::PRICED]])])
     made = Day(str(day), first.number, {a: wei * (first.number - before.number) // len(numbers) for a, wei in sorted(burned.items())},
-               [_tao_per_eth(slot) for slot in held], coin_price(seed, before.timestamp, first.timestamp) if coin_price else None)
+               held, coin_price(seed, before.timestamp, first.timestamp) if coin_price else None)
     if file:
         keep.mkdir(parents=True, exist_ok=True)
         part = file.with_suffix(".part")

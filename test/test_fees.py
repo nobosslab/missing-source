@@ -64,8 +64,9 @@ def test_fees_count_for_the_address_a_transaction_was_sent_to(tmp_path):
         return {"baseFeePerGas": "0x2"}, [{"to": "0xAA", "gasUsed": "0x5"}, {"to": "0xaa", "gasUsed": "0x5"},
                                           {"to": "0xbb", "gasUsed": "0x1"}, {"to": None, "gasUsed": "0xffff"}]
 
-    reader = Thing(first_block=lambda moment: Thing(number=moment // 12, timestamp=moment), pool=Thing(map=map),
-                   blocks=lambda numbers: [{"mixHash": "0x1"}], with_receipts=with_receipts,
+    found = lambda moment: (Thing(number=moment // 12, timestamp=moment), "0x1")
+    reader = Thing(first=found, first_block=lambda moment: found(moment)[0], pool=Thing(map=map), with_receipts=with_receipts,
+                   agreed=lambda about, ask, **_: ask(reader),
                    state=lambda calls: [hex(3 << 160 | 10**4 << 96)] * len(calls))
     today = date(2026, 12, 26)
     first = fees.midnight(today) // 12

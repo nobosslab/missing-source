@@ -22,6 +22,7 @@ from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
 from .score import Verdict
 from .validator import DAY, FIRST_DAY, OPEN_DAYS, PUBLISHED, SEED_DELAY, Validator
+from .witness import Differ
 
 LOCKED = 1200  # blocks: new weights wait for the rate limit, then stay locked until an epoch ends
 TRIES = 3
@@ -45,6 +46,7 @@ class Auditor(Validator):
     def __init__(self, netuid: int, network: str, folder: Path, book: dict, days: list[Board], *, slow: bool = False, **more):
         (Path(folder) / "books.json").unlink(missing_ok=True)  # code, boards and state from before may stay, verdicts not
         super().__init__(netuid, network, None, folder, **more)
+        self.patience = 0  # nobody is paid here, so nothing waits for a second node; the line that it is missing is enough
         self.days, self.slow, self.leaned = days, slow, set()  # leaned: answers whose score was taken over from the book
         self.said = {(v["digest"], v["hotkey"]): v for v in book["verdicts"]}
         self.judged = book.get("judged", {})  # digest -> the block in which our validator decided
@@ -57,7 +59,8 @@ class Auditor(Validator):
     def open_on(self, day: datetime.date) -> dict[str, tuple]:
         """What our validator had open on that day, by its own rule: contract -> task, block, order that opened it."""
         if day not in self.then:
-            other = Validator(self.netuid, self.network, None, self.folder / "then")
+            other = Validator(self.netuid, self.network, None, self.folder / "then", say=self.say)
+            other.hashes, other.vouched, other.patience = self.hashes, self.vouched, self.patience
             left = self.clock(self.now) - datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(), datetime.timezone.utc)
             other.now = self.now - max(0, int(left.total_seconds() / 12))  # the last block of that day
             other.books.orders = [order for order in self.books.orders if order["block"] <= other.now]
@@ -79,7 +82,11 @@ class Auditor(Validator):
 
     def open_tasks(self) -> None:
         self.then.clear()  # an order may have been looked up meanwhile
-        super().open_tasks()
+        try:
+            super().open_tasks()
+        except Differ as problem:  # without the node that the others contradict it goes on at once, because nobody is paid here
+            self.say(str(problem))
+            super().open_tasks()
         for entry in list(self.books.entries.values()):  # what stands behind another address of the same program today
             if entry.contract not in self.tasks and (place := self.asked(entry)):
                 self.tasks[entry.contract] = place
