@@ -14,11 +14,12 @@ import httpx
 
 from . import kit, reading
 from .build import Rejected, Trouble, build
-from .bytecode import listing, solc_version, split_metadata
+from .bytecode import listing, live_code, solc_version, split_metadata
 from .chain import code_at
 from .compare import compare
 from .names import Names, canonical, function_id, invent, spell
-from .score import hidden
+from .parts import alone
+from .score import COMMON, FREE_ASSEMBLY, INEXACT, Verdict, compare_parts, hidden, judge
 
 
 def _code(address: str, folder: Path) -> bytes:
@@ -74,7 +75,32 @@ def check(args) -> None:
         print("Now read your comments and names once more: this check cannot see a wrong one. Mark every guess as a guess.")
         return
     _explain(args, answer, chain, built.selectors)
+    _earns(args, built, chain, judge(answer, chain))
     sys.exit(1)
+
+
+def _earns(args, built, code: bytes, verdict: Verdict) -> None:
+    """What this answer would be paid as it is, function by function, and what each of the others would add."""
+    names, parts = Names(args.data, False), compare_parts(built, code)
+    print(f"\nHanded in as it is, with your own settings, it earns {verdict.score:.1%} of what the contract is worth.")
+    if parts.extra:
+        print(f"Nothing, because {verdict.why}. Take it out, or give it the right name.")
+        return
+    print(f"Paid are functions whose compiled code is equal, instruction by instruction: {verdict.share:.1%} of the code. "
+          f"The first {COMMON:.0%} are never paid, the rest counts up to {INEXACT:.0%}. Exact is 100%.")
+    reach, live = alone(code, list(parts.functions)), len(live_code(code)) or 1
+    title = lambda id: f"{id} {(built.selectors.get(id) or (names.function(id) or ['?'])[0]).split('(')[0]}" if id else "the dispatcher, receive and fallback"  # noqa: E731
+    equal = [id for id, function in parts.functions.items() if function.equal]
+    if equal:
+        print(f"equal ({len(equal)}): " + ", ".join(title(id) + (f" (a {f.assembly:.0%} part of it is assembly, that costs)" if (f := parts.functions[id]).assembly > FREE_ASSEMBLY else "")
+                                                   for id in equal))
+    adds = {id: len(reach[id] - parts.credit.keys()) / live for id in parts.functions if id in reach and id not in equal}
+    for id in sorted(adds, key=lambda id: -adds[id]):
+        function = parts.functions[id]
+        place = f" at {function.at[0]:04x}, in yours at {function.at[1]:04x}" if function.at else ""
+        print(f"  {adds[id]:6.1%} more of the code if equal: {title(id)}. Now: {function.why}{place}")
+    if lost := [id for id in parts.functions if id not in reach]:
+        print("too tangled for this check, so they count in an exact answer only: " + ", ".join(map(title, lost)))
 
 
 def _answer(args) -> tuple[dict, str]:
@@ -278,7 +304,7 @@ def main() -> None:
     four.add_argument("--out", type=Path, default=Path("board.json"))
     four.set_defaults(run=board)
     six = todo.add_parser("audit", help="judge again what the subnet has judged and compare, without a key (about a minute)")
-    six.add_argument("--slow", action="store_true", help="also what takes long: answers that are not exact, the boards, every order")
+    six.add_argument("--slow", action="store_true", help="also what takes long: inexact answers from before December 26, 2026, the boards, every order")
     six.add_argument("--netuid", type=int, default=763)
     six.add_argument("--network", default="test")
     six.add_argument("--published", default="https://nobosslab.github.io/missing-source-answers", metavar="URL",

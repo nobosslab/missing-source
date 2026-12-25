@@ -103,6 +103,10 @@ def made_at(texts: list[bytes]) -> float:
     return int.from_bytes(texts[0][-6:], "little") / 1000
 
 
+async def time_of(chain, number: int) -> float:
+    return made_at((await raw_block(chain, number))[1])
+
+
 async def block_at(chain, moment: float, head: int) -> int:
     """The first block made at or after a moment. `head` is any block after it."""
     late = made_at((await raw_block(chain, head))[1]) - moment

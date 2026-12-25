@@ -1,9 +1,10 @@
 """Judge again what the subnet has judged, without a key, and hold it against the verdicts we published.
 
 It is the validator's own round, started from nothing: promises and orders from the chain, files from the miners, the same
-judge, the same ledger. Two things take long and are left to --slow: running both programs when an answer is not exact
-(up to 25 minutes each), and making the boards again from Ethereum (about five minutes a day). Without it the boards are
-our published files, and a score below 1 is taken over from our verdicts. The last lines always say what was not repeated."""
+judge, the same ledger. Two things take long and are left to --slow: running both programs for an answer that is not exact and
+was promised before December 26, 2026 (up to 25 minutes each; later ones are compared like all others, see score.py), and
+making the boards again from Ethereum (about five minutes a day). Without it the boards are our published files, and the
+score of such an old answer is taken over from our verdicts. The last lines always say what was not repeated."""
 from __future__ import annotations
 
 import asyncio
@@ -107,12 +108,12 @@ class Auditor(Validator):
         finally:
             self.tasks[entry.contract] = kept
 
-    def check(self, entry, seed: str) -> Verdict:
+    def check(self, entry, seed: str) -> Verdict:  # for old answers only, like all that is "long"
         self.say(f"running both programs for the answer of block {entry.block:,}, up to 25 minutes")
         return self.as_asked(entry, super().check, entry, seed)
 
     def decide(self, entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
-        """An answer that is not exact needs the long check. Without --slow the score we published stands in for it, and
+        """An old answer that is not exact needs the long check. Without --slow the score we published stands in for it, and
         where we published none the answer waits."""
         said, key = self.said.get((entry.digest, entry.hotkey)), (entry.digest, entry.hotkey)
         self.say(f"judged the answer of block {entry.block:,} for {entry.contract[:10]} again")
@@ -367,8 +368,8 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     if hidden := sum(row[4] == "public by now" for row in rows):
         left.append(f"Ordered contracts whose source is public by now: {hidden}. Whether it was when they were ordered, the services do not tell.")
     if auditor.leaned:
-        some = "One answer is" if len(auditor.leaned) == 1 else f"{len(auditor.leaned)} answers are"
-        left.append(f"{some} not the program on Ethereum: that was compiled again. How much it gets right was not, that takes up to 25 minutes each. "
+        some = "One answer from before December 26 is" if len(auditor.leaned) == 1 else f"{len(auditor.leaned)} answers from before December 26 are"
+        left.append(f"{some} not the program on Ethereum: that was compiled again. How much it gets right was not, that took up to 25 minutes each. "
                     "The points of later answers for the same contract rest on our published score.")
     if missed := [r for r in rows if r[0] == "not repeated" and r[4] in ("waits", "not on a board")]:
         left.append(f"Files or Ethereum nodes that did not answer: {len(missed)}. Run it again.")

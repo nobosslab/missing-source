@@ -4,9 +4,8 @@ import math
 import sys
 from pathlib import Path
 
-from missing.behaviour import live_code
 from missing.board import Block, Board, Task
-from missing.bytecode import solc_version
+from missing.bytecode import live_code, solc_version
 from missing.chain import code_at, rpc
 
 AT = {"truebit": "0x764C64b2A09b09Acb100B80d8c505Aa6a0302EF2"}

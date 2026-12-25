@@ -121,7 +121,19 @@ def test_an_answer_that_is_not_exact_is_named_as_not_repeated(world, site):  # n
     site.publish(as_if_run)
     good, text = site.audit()
     assert good and "2 same, 0 differ, 1 not repeated" in text and "compiled: not exact" in text and "exact, 4.00 points" in text
-    assert "One answer is not the program on Ethereum" in text
+    assert "One answer from before December 26 is not the program on Ethereum" in text
+
+
+def test_an_inexact_answer_from_december_26_on_is_repeated_like_every_other(world, site):  # noqa: F811
+    world.chain.noon += 2 * 86_400
+    near = answer("truebit")
+    near["sources"] = {file: text.replace("mul(100)", "mul(101)") for file, text in near["sources"].items()}
+    world.publish(world.chain.promise("anna", world.files, world.url, [near]))
+    site.publish()
+    good, text = site.audit()
+    assert good and "score 0.425, 12.75 points" in text and "2 same, 0 differ, 0 not repeated" in text and "not the program on Ethereum" not in text
+    site.publish(lambda book: book["verdicts"][0].update(score=0.43), 0)
+    assert not site.audit()[0]
 
 
 def test_while_a_long_check_runs_the_weights_are_still_right(world, site):  # noqa: F811

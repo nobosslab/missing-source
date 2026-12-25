@@ -35,8 +35,8 @@ the next day, nothing new is judged until it is there, because an older board fi
 |---|---|
 | compiles to the program on the chain, byte for byte | 1 |
 | the same, but functions of the original are hidden in inline assembly | falls with the share of assembly, to 0 |
-| behaves the same in what was run, but is another program | up to 0.5 |
-| names another compiler than the chain's code does, does not compile, has an extra public function, or proves nothing | 0 |
+| another program, but some of its functions compile to the same code | up to 0.5, by how much of the original they cover |
+| names another compiler than the chain's code does, does not compile, or has an extra public function | 0 |
 
 **Exact.** The compiled code must equal the chain's code. Two things are left out because no source can fix them:
 the hashes of the source text that solc appends, and the values of immutables, which the constructor filled in and
@@ -44,18 +44,33 @@ which are read from the chain. If a program has ten thousand instructions and al
 Assembly in such a source is fine as long as the original had it too. We see that it had not when solc's own table of
 functions stands in the chain's code, and the source does not name those functions but builds that table in assembly.
 
-**Behaviour.** For the hard cases. Both programs are put at the same address on a copy of Ethereum's state and get the
-same calls: real ones from the chain first, then a guided search for calls that reach new code. Compared are result,
-returned data, events, every changed storage slot, every balance and which other contracts were touched. The score is
-half the share of the original's instructions that were run in functions that agreed every time. So:
+**Equal functions.** For a source that is close, but not the program. The compiler stays the only judge. Both programs are walked side by
+side from the entry of a function, into every branch and into every internal function it calls (`missing/parts.py`). The function is equal
+when every instruction and every constant on the way is the same. Three things may differ, as in an exact answer: where the pieces lie,
+the hashes of source texts, and the values of immutables, if each has one value everywhere. Nothing is run, and no Ethereum node
+is asked. The biggest contract we have takes a second.
 
-- code nobody managed to run earns nothing,
-- one difference costs the whole function,
-- a function that was only seen to revert earns nothing, because an empty one reverts too.
+    share = the original's live instructions that lie in equal functions / all of its live instructions
+    score = 0.5 × (share − 1/4) / (3/4), and 0 below a quarter
 
-The questions come from the hash of a Bittensor block made after the answer was promised. A check of this kind takes
-minutes. The longest took 25, nearly all of it waiting for public Ethereum nodes: repeated from saved state it took 78
-seconds and gave the same score.
+- One difference costs the whole function. An internal function that a wrong and a right one both call is paid with the right one,
+  and only once.
+- A function that stands as inline assembly in the source counts less, down to nothing, by the same measure as above. That is
+  reckoned for each function, so the rest of the source does not hide it.
+- **The first quarter is never paid.** Getters, Ownable and token functions from a library can be filled in by a program that has read
+  nothing. On the board of December 25 that could have brought up to 3.7% of all points (our reckoning). With this rule it is up to 0.34%.
+- Where the walk cannot follow a jump, the function is not equal. In the 88 programs on our first three boards that is so for 18 of 2,185
+  functions, in 5 programs. They count in an exact answer only.
+
+`missing check` tells a miner which functions are equal, what the answer would earn, and what each of the others would add.
+
+**What this replaces, and why.** Until December 25, 2026 such a source was run against the original on many calls, and was paid for the code that
+behaved the same. That had a hole: **a source that carries the bytecode as data and runs it behaves the same too, and nobody has read
+anything.** On eight contracts drawn by lot it came to about 5% of what they are worth. A review by an agent who had not written the code
+found it, on December 25. Nobody used it: only two inexact answers were ever judged by that rule, both ours, handed in to show what the
+rules do. Answers promised in a block of December 26, 2026, 00:00 UTC or later are judged by equal functions. The two older ones
+keep their verdict, so that `missing audit` still repeats what we published. The old check (`missing/behaviour.py`) can be deleted from
+January 8, 2027 on, when the last board from before that day has closed.
 
 ## Who is paid
 
@@ -77,17 +92,17 @@ seconds and gave the same score.
 A copy can only be made after step 2, so it is always later. No server has to be open to the validators, no request has
 to be answered in time, a miner can sit behind a home router.
 
-**Nobody waits for somebody else's slow answer** (`missing/validator.py`). An exact answer is recognised in about a second, one
-that is not exact needs minutes. So a validator first looks at everything new, then sends weights, and uses the time
-between two rounds for the long checks, one after the other.
+**Nobody waits for somebody else's junk** (`missing/validator.py`). Judging an answer is one look of some seconds: fetch, compile,
+compare. So a validator looks at everything new, then sends weights.
 
-- The answers for one contract stand in a line, the oldest promise first. An answer that waits for its long check keeps
-  its place, and the exact one behind it is paid at once as if the first were worth nothing. When the check is done, the
-  first gets its part and the weights are corrected.
+- The answers for one contract stand in a line, the oldest promise first.
 - Miners take turns: who used the least time today is next. All who have not earned a point yet share 120 seconds of a
   round, all others 300.
-- A miner's unseen answers hold their places for 600 seconds of looks a day, and ten of them while they wait for long
-  checks. Five answers in a row without pay, and the miner waits a day. A long check ends after 30 minutes.
+- A miner's unseen answers hold their places for 600 seconds of looks a day. Five answers in a row without pay, and the miner
+  waits a day.
+- Only for inexact answers from before December 26, 2026: they need the old check, which takes minutes. It has the time between two rounds.
+  Meanwhile the answer keeps its place, and an exact one behind it is paid at once as if the first were worth nothing. At most ten
+  of one miner hold a place that way, and a check ends after 30 minutes.
 
 ## Buyers
 
@@ -134,15 +149,21 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | change the file after the promise | 0, its name no longer fits | `test_wire.py` |
 | point to another miner's list | 0, the hotkey is inside the list | `test_wire.py` |
 | name another miner's file under a wrong contract, to have it thrown out | 0, and only your own entry goes | `test_round.py` |
-| forward all calls to a copy of the original elsewhere | 0, another contract is touched | `test_attacks.py` |
-| wrap the bytecode itself into a source | 0, a new contract appears | `test_attacks.py` |
+| **a source that carries the bytecode as data and runs it** | 0. **Until December 25, 2026 it was paid, about 5% of a board's worth**, see [above](#how-one-answer-is-scored) | `test_parts.py` |
+| wrap the bytecode into a source and deploy it from there, or forward all calls to a copy of the original | 0: no function is equal | `test_parts.py`, `test_attacks.py` |
+| store the original's code as data and jump into it, with one line of assembly | 0: every instruction there is equal, but the compiler did not make it from the source | `test_parts.py` |
+| fill in only what a library or a pattern gives: getters, Ownable, token functions | next to nothing, because the first quarter is not paid: at most 0.34% of a board for all of its contracts together | `test_parts.py` |
+| the names of all functions, with nothing behind them | 0 | `test_parts.py` |
+| hide a wrong internal function behind a right outer one | the outer one counts as wrong too | `test_parts.py`, 6 faults, 5 ways to compile |
+| hand in one function twice, under two names | the wrong name is not equal, and shared code is paid once | `test_parts.py` |
+| write a single function down as assembly | it falls with its own share of assembly, however long the rest is | `test_parts.py` |
 | write the bytecode down as raw assembly, one line for each instruction | 0: only compilers before 0.5 allow it, and no compiler before 0.5.9 names itself in the code. Where the code names none: 0.018, though every byte agrees | `test_score.py` |
-| an empty contract, or one that always reverts | under 0.01 | `test_attacks.py` |
-| the right source plus a hidden extra function | 0, and the verdict names the function | `test_attacks.py` |
+| an empty contract, or one that always reverts | 0 | `test_parts.py` |
+| a source that is nearly right, plus an extra function | 0, and the verdict names the function | `test_parts.py` |
 | **the right source with a false comment** ("safe", and it is not) | **full pay. No rule stops it.** `missing read` shows the source without the miner's words, see [known limits](#known-limits) | `test_reading.py`, for the page |
 | flood validators with junk | 0. A miner without a point can hold up others by about ten minutes a day | `test_round.py` |
-| junk that takes long to check | 0. Exact answers behind it are paid before it is checked | `test_round.py`, 30 slow answers in front |
-| an answer made to crash the check, or to run for hours | 0. It is tried five more times and stopped after 30 minutes each time. Only its own contract waits | `test_round.py`, `test_score.py` |
+| junk that takes long to check | 0. The comparison ends after a fixed number of steps, some seconds. For answers from before December 26: exact ones behind it are paid first | `test_parts.py`, `test_round.py` |
+| an answer made to crash the check, or to run for hours | 0. It is tried five more times, and only its own contract waits. The comparison cannot run for hours; the old check is stopped after 30 minutes | `test_parts.py`, `test_round.py`, `test_score.py` |
 | a server that sends one byte now and then | 0, after 30 seconds the file counts as absent | `test_wire.py` |
 | send the validator into its own network | 0, only public addresses, and only the one that was checked | `test_wire.py` |
 | import files from the validator's disk | 0, the compiler runs in an empty folder with a time limit | `test_score.py` |
@@ -240,7 +261,14 @@ reader may not be a friend. So:
   public list has. It does not know whether a function does what its name says: an `onlyOwner` that checks the wrong thing is
   only pale. Without the optimizer the compiler keeps useless checks, and then they are not shaded. The search for dropped checks stops after a minute (`--seconds`); the page says so when it did. And it helps only those who use it:
   whoever opens the miner's file itself reads the miner's comments first.
-- The behaviour score says "these calls agreed", not "these programs are equal". That is why it pays half at most.
+- An inexact answer says nothing about its other functions. They can be wrong, or a trap. The verdict names them, and that is why such a
+  source gets half at most.
+- "Equal" depends on the compiler's settings. With another number of optimizer runs nearly every function differs, and a source that
+  reads right earns nothing. Our own example of a near miss, paid 0.094 by the old rule, gets 0 by the new one. `missing check` tries the neighbouring settings.
+  With `viaIR` a wrong function can also change how a right one is compiled, so more is lost there than one function.
+- The code of contracts that a program creates counts in an exact answer only.
+- Some contracts do not sort calls by function id the way solc does, but take them apart in their own `fallback`. To this check such a contract is
+  one single function, so all of it must be right. That is so for 2 of the 88 programs on our first three boards.
 - Contracts not written in Solidity, or without solc's version note (it exists since 0.5.9), are left out.
 - A source that names all functions but fills them with assembly still gets full pay when every byte agrees. The verdict
   says how large the share of assembly is.
@@ -266,7 +294,8 @@ reader may not be a friend. So:
     says alone. It can leave a contract out, so that a right answer for it is not paid, or invent calls for one of its own.
     From the board of December 26 on invented calls bring next to nothing, because the burned fees limit the worth. A validator
     that makes the boards before that one late has no such limit for them.
-  - The long check reads its state from one node. A lie there can move the score of an answer that is not exact, between 0 and 0.5.
+  - For inexact answers from before December 26, 2026 the old check reads its state from one node. A lie there can move their score, between
+    0 and 0.5. Later answers need nothing from a node but the contract's code.
   - A board made from such a lie has another digest than an honest one. But all validators ask the same node first, so one lie can reach
     them all. Whoever has an Ethereum node of his own names it in `ETH_RPC`; it is then
     asked first for the blocks.

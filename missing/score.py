@@ -1,6 +1,11 @@
-"""One answer in, one number out. Every validator that runs this gets the same number."""
+"""One answer in, one number out. Every validator that runs this gets the same number.
+
+The same program as the one on the chain gets 1. Any other source is paid for the functions whose compiled code is equal
+(parts.py), and gets half at most. Answers promised before PARTS_SINCE are still judged by the rule they were made under:
+both programs were run (behaviour.py, which says when it can go)."""
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import subprocess
@@ -12,12 +17,15 @@ from pathlib import Path
 
 from .behaviour import Bench, Call, Effort, Prober, find_cast, trial
 from .build import Built, Rejected, Trouble, build
-from .bytecode import dispatch, has_table, solc_version
+from .bytecode import dispatch, has_table, live_code, solc_version
 from .compare import compare, with_immutables
+from .parts import Parts, match
 from .state import Node
 
-BEHAVIOUR = 0.5  # the most an answer can earn that behaves the same but is not the same program
-OTHER = "not the same program"  # it compiles, but to other bytes; how much of it is right only the long check can tell
+INEXACT = 0.5  # the most an answer can earn that is not the same program
+COMMON = 0.25  # of a program: this much is never paid without the rest, because libraries and getters give it for no reading
+PARTS_SINCE = datetime.datetime(2026, 12, 26, tzinfo=datetime.timezone.utc).timestamp()  # answers promised in a block of this time or later
+OTHER = "not the same program"  # said to old answers only: what they are worth the long check tells
 FREE_ASSEMBLY = 0.1  # more of it costs points: bytecode dressed up as inline assembly helps no reader
 GAP = 60  # instructions between two entries of solc's table at most; the most we saw on two boards is 24
 
@@ -26,10 +34,10 @@ GAP = 60  # instructions between two entries of solc's table at most; the most w
 class Verdict:
     score: float
     exact: bool = False
-    share: float = 0.0  # of the original's live code, run and agreed
+    share: float = 0.0  # of the original's live code: in equal functions. For old answers: run and agreed
     assembly: float = 0.0
     why: str = ""
-    failed: dict = field(default_factory=dict)
+    failed: dict = field(default_factory=dict)  # function -> why it is not equal
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -50,9 +58,33 @@ def hidden(built: Built, code: bytes) -> int:
     return sum(at in built.inside and name not in built.selectors for at, name in ids[:end])
 
 
-def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | None = None, seed: str = "",
+def compare_parts(built: Built, code: bytes) -> Parts:
+    return match(built, code, list(dispatch(code)), plainness)
+
+
+def paid_share(share: float) -> float:
+    """The first quarter of a program is not paid, the rest counts from there: a half is a third, and all of it is all."""
+    return max(0.0, share - COMMON) / (1 - COMMON)
+
+
+def _by_parts(built: Built, code: bytes) -> Verdict:
+    parts = compare_parts(built, code)
+    if parts.extra:
+        return Verdict(0.0, assembly=round(built.assembly, 4), why=f"{built.selectors[parts.extra[0]]} is not in the original")
+    share = sum(parts.credit.values()) / max(1, len(live_code(code)))
+    equal, failed = 0, {}
+    for id, function in parts.functions.items():
+        equal += function.equal
+        if not function.equal:
+            failed[id or "the rest"] = function.why
+    return Verdict(round(INEXACT * paid_share(share), 6), False, round(share, 4), round(built.assembly, 4),
+                   f"another program, but {equal} of {len(parts.functions)} functions are equal, {share:.1%} of the code", failed)
+
+
+def judge(answer: dict, code: bytes, *, parts: bool = True, at: str | None = None, block: dict | None = None, seed: str = "",
           calls: list[Call] = (), state: Path | None = None, offline: bool = False, effort: Effort = Effort()) -> Verdict:
-    """`code` is what the chain holds at answer["address"]. Without `block` only an exact answer can score."""
+    """`code` is what the chain holds at answer["address"]. That and the answer are all it takes. Without `parts` it is the
+    rule for answers from before PARTS_SINCE, where an inexact one can only score with a `block` and its state."""
     version = solc_version(code)
     if version and version != answer.get("compiler"):
         return Verdict(0.0, why=f"the compiler was solc {version}, as the chain's code says itself")
@@ -66,6 +98,8 @@ def judge(answer: dict, code: bytes, *, at: str | None = None, block: dict | Non
         if count := hidden(built, code):
             return Verdict(round(plain, 6), True, 1.0, round(built.assembly, 4), f"the same program, but {count} functions are only in its assembly")
         return Verdict(1.0, True, 1.0, round(built.assembly, 4), "the same program")  # any assembly in it the original had too
+    if parts:
+        return _by_parts(built, code)
     if block is None or state is None:
         return Verdict(0.0, assembly=round(built.assembly, 4), why=OTHER)
     return _by_behaviour(built, answer, code, plain, at or answer["address"], block, seed, calls, state, offline, effort)
@@ -87,16 +121,16 @@ def _by_behaviour(built: Built, answer, code, plain, at, block, seed, calls, sta
         copy = Bench(url, block, at, filled, cast)
         prober = Prober(original, code, cast, stored, seed + at.lower(), calls, effort)
         result = trial(original, copy, code, built.selectors, prober)
-    score = 0.0 if result.foul else round(BEHAVIOUR * plain * result.share, 6)
+    score = 0.0 if result.foul else round(INEXACT * plain * result.share, 6)
     why = result.foul or f"{len(result.passed)} functions agreed, {len(result.failed)} did not, in {result.calls} calls"
     return Verdict(score, False, round(result.share, 4), round(built.assembly, 4), why, result.failed)
 
 
 def judge_apart(answer: dict, code: bytes, seconds: float, *, at: str, block: dict, seed: str, calls: list[Call], state: Path,
                 offline: bool = False) -> Verdict:
-    """The same in a process of its own, because an answer can be written to run for hours, and only a process can be
+    """The old rule, in a process of its own, because an answer can be written to run for hours, and only a process can be
     stopped. What was read from Ethereum until then is kept, so the next try has less to wait for."""
-    task = dict(answer=answer, code=code.hex(), at=at, block=block, seed=seed, state=str(state), offline=offline,
+    task = dict(parts=False, answer=answer, code=code.hex(), at=at, block=block, seed=seed, state=str(state), offline=offline,
                 calls=[(c.caller, c.data.hex(), c.value) for c in calls])
     try:
         run = subprocess.run([sys.executable, "-m", "missing.score"], input=json.dumps(task), stdout=subprocess.PIPE,
