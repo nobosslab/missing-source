@@ -1,5 +1,6 @@
-"""Answers that try to be paid without the source being recovered. The state of the network at one block
-is kept in test/data/klik-state.json; RECORD=1 reads it again."""
+"""The old check, for answers promised before December 26, 2026 (behaviour.py says when both can be deleted): answers that try to
+be paid without the source being recovered. The state of the network at one block is kept in test/data/klik-state.json;
+RECORD=1 reads it again. The attacks against the check that holds now are in test_parts.py."""
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from missing.behaviour import Call, Effort
-from missing.score import BEHAVIOUR, FREE_ASSEMBLY, judge, plainness
+from missing.score import FREE_ASSEMBLY, INEXACT, judge, plainness
 
 from test_score import change, example
 
@@ -23,7 +24,7 @@ QUICK, THOROUGH = Effort(tries=20, traces=25, each=30), Effort(tries=150, traces
 
 
 def score(answer, code, effort=QUICK):
-    return judge(answer, code, block=BLOCK, seed="a block hash", state=STATE, offline=not os.environ.get("RECORD"),
+    return judge(answer, code, parts=False, block=BLOCK, seed="a block hash", state=STATE, offline=not os.environ.get("RECORD"),
                  calls=CALLS, effort=effort)
 
 
@@ -42,7 +43,7 @@ def test_the_same_behaviour_earns_up_to_half():
     answer, code = example("klik-router")
     verdict = score(not_exact(answer), code, THOROUGH)
     assert not verdict.exact and not verdict.failed
-    assert 0.05 < verdict.score <= BEHAVIOUR
+    assert 0.05 < verdict.score <= INEXACT
 
 
 def test_a_changed_rule_costs_its_function():

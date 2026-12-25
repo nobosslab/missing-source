@@ -52,6 +52,18 @@ def ops(code: bytes) -> list[Op]:
     return found
 
 
+def live_code(code: bytes) -> set[int]:
+    """Where the instructions stand that can run at all: data after a dead end do not count."""
+    found, live = set(), True
+    for op in ops(split_metadata(code)[0]):
+        live = live or op.code == 0x5B
+        if live:
+            found.add(op.at)
+        if op.code in (0x00, 0x56, 0xF3, 0xFD, 0xFE, 0xFF):
+            live = False
+    return found
+
+
 def split_metadata(code: bytes) -> tuple[bytes, dict]:
     """Separate the program from the note solc appends to it.
 

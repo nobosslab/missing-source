@@ -1,7 +1,13 @@
-"""Run two programs side by side at the same address, on the same state, with the same calls.
+"""The old check for answers that are not exact: run two programs side by side at the same address, on the same state,
+with the same calls.
 
-Used when an answer is not byte-exact. Only code that was run and agreed earns anything, so an
-untested branch is worth nothing, and a wrong one costs its whole function."""
+ONLY FOR ANSWERS PROMISED BEFORE DECEMBER 26, 2026, 00:00 UTC (score.PARTS_SINCE). Later ones are paid by equal code
+(parts.py), which runs nothing. This check paid a source that carries the bytecode as data and runs it, so behaving the
+same is not proof that anybody has read anything. It stays so that `missing audit --slow` can repeat the two verdicts it
+gave. FROM JANUARY 8, 2027, 00:00 UTC ON THIS FILE CAN BE DELETED: then the last board before that day has closed (that of
+December 25, open for validator.OPEN_DAYS days), and so have the orders. With it go `judge_apart`, `main` and `_by_behaviour`
+in score.py, the long checks in validator.py, `--slow` for answers in audit.py, Node in state.py, the slow tests and the
+dependency pyrevm."""
 from __future__ import annotations
 
 import io
@@ -16,14 +22,13 @@ import pyrevm
 from eth_utils import to_checksum_address
 
 from . import chain
-from .bytecode import ops, selectors, split_metadata
+from .bytecode import live_code, ops, selectors, split_metadata
 
 GAS = 3_000_000
 RICH = 10**24
 STRANGER = to_checksum_address("0x" + "00" * 17 + "0a11ce")
 FRIEND = to_checksum_address("0x" + "00" * 17 + "0b0b00")
 STAGEHAND = to_checksum_address("0x" + "00" * 17 + "57a6e0")
-ENDS = {0x00, 0x56, 0xF3, 0xFD, 0xFE, 0xFF}
 
 
 @dataclass(frozen=True)
@@ -191,18 +196,6 @@ def _costume(double: str, target: str) -> bytes:
     jump = f"60{first + len(body) // 2:02x}57"
     onward = "5b" + step("5f5f365f3473" + target[2:].lower() + "5af1" + "15", first + len(body) // 2 + 1)
     return bytes.fromhex(ask + jump + body + onward)
-
-
-def live_code(code: bytes) -> set[int]:
-    """Instructions that can run at all: data after a dead end does not count."""
-    found, live = set(), True
-    for op in ops(split_metadata(code)[0]):
-        live = live or op.code == 0x5B
-        if live:
-            found.add(op.at)
-        if op.code in ENDS:
-            live = False
-    return found
 
 
 SLOTS = 256  # owners and settings usually live in the first slots, also behind upgrade gaps

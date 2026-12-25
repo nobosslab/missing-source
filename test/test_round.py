@@ -14,7 +14,7 @@ import pytest
 from missing import orders, wire
 from missing.board import Block, Board, Task, code_hash
 from missing.ledger import FLOOR, MINERS_WEEK, RETURN, Entry, Payment, points
-from missing.score import OTHER, Verdict
+from missing.score import OTHER, PARTS_SINCE, Verdict
 from missing.validator import DAY, LOOKS, NEWCOMERS, OPEN_DAYS, OPENINGS, SEED_DELAY, STRIKES, Validator
 
 HERE = Path(__file__).parent
@@ -30,7 +30,7 @@ class Chain:
 
     def __init__(self):
         self.now, self.notes, self.last, self.promised = 1000, {}, {}, set()
-        self.identity, self.subnets = self, self
+        self.identity, self.subnets, self.noon = self, self, PARTS_SINCE - 129_600
 
     async def finalized_block(self):
         return self.now
@@ -76,7 +76,11 @@ def world(tmp_path, monkeypatch):
         return f"hash of {number}", [p for p in chain.promised if p[0] == number]
 
     monkeypatch.setattr(orders, "read", read)
+    async def time_of(chain, number):  # noon of December 24, 2026 and 12 seconds a block, so the old rule holds, unless a test moves it
+        return chain.noon + 12 * number
+
     monkeypatch.setattr(wire, "raw_block", raw_block)
+    monkeypatch.setattr(wire, "time_of", time_of)
     monkeypatch.setattr(wire, "promised_in", lambda found, hotkey, name: any(p[1:] == (hotkey, name) for p in found))
     monkeypatch.setattr("missing.validator.old", lambda *_, **__: None)  # no state: only exact answers count here
 
@@ -417,7 +421,7 @@ def clock(world, monkeypatch):
 
     now, real = Thing(seconds=0.0, looks=[], checks=[]), validator.judge
 
-    def judge(given, code):
+    def judge(given, code, parts):
         now.looks.append(note := given.get("note", ""))
         now.seconds += 85 if "slow" in note else 1
         return Verdict(0.0, why=OTHER) if "slow" in note else real(given, code)
@@ -467,7 +471,7 @@ def test_a_flood_of_tiny_answers_does_not_stretch_the_round(world, clock, monkey
     """Each takes a moment, but with many thousand promises in the books every step of the bookkeeping takes seconds."""
     from missing import validator
 
-    def quick(given, code):
+    def quick(given, code, parts):
         clock.seconds += 1
         return Verdict(0.0, why=OTHER)
 
@@ -520,6 +524,49 @@ def test_long_checks_take_turns(world, clock):
     clock.session(1, checks=4)
     # Boris stands behind Anna's klik-router, Clara behind her fake-usdc. Their turns move those forward.
     assert clock.checks == ["anna slow 0", "boris slow 0.1", "anna slow 0.01", "clara slow 0.02"]
+
+
+def nearly(name, old, new):
+    given = answer(name)
+    given["sources"] = {file: text.replace(old, new) for file, text in given["sources"].items()}
+    assert given != answer(name)
+    return given
+
+
+def test_from_december_26_on_an_inexact_answer_is_paid_at_once_by_equal_code(world, tmp_path, monkeypatch):
+    """No state, no questions, no second node: the file and the contract's code are all it takes. What was promised a block
+    before midnight still waits for the long check."""
+    from missing import validator
+
+    def never(*_, **__):
+        raise AssertionError("a new answer must not need this")
+
+    asked, plain = [], wire.raw_block
+
+    async def raw_block(chain, number):
+        asked.append(number)
+        return await plain(chain, number)
+
+    midnight = world.chain.now + 10
+    world.chain.noon = PARTS_SINCE - 12 * midnight
+    close, closer = nearly("truebit", "mul(100)", "mul(101)"), nearly("truebit", "tru.burn(amount);", "tru.burn(retirePrice);")
+    world.chain.now = midnight - 1
+    world.publish(world.chain.promise("clara", world.files, world.url, [nearly("klik-router", "msg.sender == owner", "msg.sender != owner")]))
+    world.chain.now = midnight
+    world.publish(world.chain.promise("anna", world.files, world.url, [close]))
+    world.chain.now += 1
+    world.publish(world.chain.promise("boris", world.files, world.url, [closer, close]))
+    with monkeypatch.context() as patch:
+        patch.setattr(validator, "judge_apart", never), patch.setattr(validator, "old", never), patch.setattr(wire, "raw_block", raw_block)
+        weights, books = world.look()
+        assert asked == [midnight - 1 + SEED_DELAY]  # the hash that chooses Clara's questions, and none for the others
+        assert late_validator(world, tmp_path) == weights
+    first, second = [v for v in books.verdicts if v["score"]]
+    assert first["hotkey"] == "anna" and 0.4 < first["score"] < second["score"] < 0.5 and first["failed"] and not first["exact"]
+    assert weights[1] == pytest.approx(30 * first["score"] / FLOOR) and weights[2] == pytest.approx(30 * (second["score"] - first["score"]) / FLOOR)
+    assert 3 not in weights and [seen["long"] for seen in books.looked.values()] == [True]  # Clara waits
+    world.publish(world.chain.promise("clara", world.files, world.url, [nearly("klik-router", "msg.sender == owner", "msg.sender != owner"), answer("truebit")]))
+    assert world.look()[0][3] == pytest.approx(30 * (1 - second["score"]) / FLOOR)  # the exact one gets what is left
 
 
 def test_naming_somebody_elses_file_under_another_contract_does_not_remove_it(world):

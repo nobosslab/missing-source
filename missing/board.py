@@ -57,8 +57,7 @@ import solcx
 from eth_hash.auto import keccak
 
 from . import chain, fees, witness
-from .behaviour import live_code
-from .bytecode import solc_version, split_metadata
+from .bytecode import live_code, solc_version, split_metadata
 from .fees import choose
 from .state import ARCHIVES
 

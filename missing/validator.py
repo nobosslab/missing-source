@@ -1,11 +1,12 @@
 """The validator: read the notes, fetch the answers, judge them, pay in the order of the promises, set the weights.
 
-Judging has two parts, so that nobody can hold up the others:
+Judging is one look: fetch, compile and compare, some seconds. Miners take turns, the one who used the least time today is
+next, and all who were never paid share NEWCOMERS seconds of a round.
 
-- The look: fetch and compile, about a second. It tells what is exact and what is useless. Miners take turns, the one who
-  used the least time today is next, and all who were never paid share NEWCOMERS seconds of a round.
-- The long check, for what is neither: both programs are run, which takes minutes. It has the time between two rounds,
-  one answer after the other, in a process that is stopped after LONGEST seconds.
+ONLY FOR ANSWERS PROMISED BEFORE DECEMBER 26, 2026 (score.PARTS_SINCE) there is a second part, the long check, where such an
+answer is neither exact nor useless: both programs are run, which takes minutes. It has the time between two rounds, one
+answer after the other, in a process that is stopped after LONGEST seconds. From January 8, 2027 on no contract is open any
+more for which such an answer counts, and all that says "long" here can be deleted, together with behaviour.py.
 
 The answers for one contract stand in a line, the oldest promise first, and are settled in that order, whichever was
 checked first. An answer that waits for its long check keeps its place. An exact one behind it does not wait for its money:
@@ -35,13 +36,13 @@ from .behaviour import Call
 from .board import Block, Board, NothingToSolve, Task, build_board, code_hash, confirmed, look_up, shape
 from .chain import code_with, old
 from .ledger import Entry, Ledger, Payment, points
-from .score import BEHAVIOUR, OTHER, Verdict, judge, judge_apart
+from .score import INEXACT, OTHER, PARTS_SINCE, Verdict, judge, judge_apart
 from .witness import HOUR, Unsettled
 
-SEED_DELAY = 25  # the questions come from a block this much younger than the commitment
+SEED_DELAY = 25  # blocks until an answer is judged. Orders up to then count for it, and for an old one the questions come from there
 PROVEN, NEWCOMERS = 300, 120  # seconds of a round for looks: at answers of miners who were paid before, of all others
 LOOKS = 600  # seconds of looks a day in which a miner's new answers hold their place; what comes later may be overtaken
-CHECKS = 10  # answers of one miner that hold their place while they wait for the long check
+CHECKS = 10  # old answers of one miner that hold their place while they wait for the long check
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
 WALK = 60  # seconds a round waits for the miners' lists, for contracts that buyers named and for a new board; the slower ones go on meanwhile
 STEP = 300  # blocks searched for orders at a time
@@ -108,6 +109,7 @@ class Validator:
         self.walks: dict[str, asyncio.Task] = {}  # hotkey -> its lists, being read
         self.readers = ThreadPoolExecutor(8)  # for the lists only, so that slow servers do not take the threads of the looks
         self.absent: set[str] = set()  # answers whose file was not there when we last looked
+        self.dated: dict[int, float] = {}  # block of a promise -> when it was made
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
         self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
         self.orders_from, self.searching = orders_from, None  # who tells a late validator where to look first, and the search of the rest
@@ -404,7 +406,9 @@ class Validator:
                 return
             entry = min(in_time, key=lambda e: (self.used(e.hotkey)[0], e))
             seen.add(self.key(entry))
-            began, (seed, _) = time.monotonic(), await wire.raw_block(chain, entry.block + SEED_DELAY)
+            began, seed = time.monotonic(), None
+            if await self.is_old(chain, entry.block):
+                seed, _ = await wire.raw_block(chain, entry.block + SEED_DELAY)
             if await asyncio.to_thread(self.look, entry, seed, now):
                 self.used(entry.hotkey)[0] += time.monotonic() - began
             self.settle(now)
@@ -413,8 +417,15 @@ class Validator:
     def fetch(self, entry: Entry) -> dict:
         return json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
 
-    def look(self, entry: Entry, seed: str, now: int) -> bool:
-        """False when only the Ethereum nodes are to blame. Then the time does not count for the miner."""
+    async def is_old(self, chain, block: int) -> bool:
+        """Promised before December 26, 2026? The time is the one that stands in the block of the promise."""
+        if block not in self.dated:
+            self.dated[block] = await wire.time_of(chain, block)
+        return self.dated[block] < PARTS_SINCE
+
+    def look(self, entry: Entry, seed: str | None, now: int) -> bool:
+        """`seed` chooses the questions of the long check for an old answer. None: all is decided here. False when only the
+        Ethereum nodes are to blame. Then the time does not count for the miner."""
         started = time.time()
         self.absent.discard(self.key(entry))
         try:
@@ -432,20 +443,20 @@ class Validator:
             return True
         task, block, _ = self.tasks[entry.contract]
         try:
-            verdict = judge(answer, self.code(task.address, block.number))
+            verdict = judge(answer, self.code(task.address, block.number), parts=seed is None)
         except Exception as problem:
             self.failed(entry, seed, problem, now)
             return not isinstance(problem, Unsettled)
         self.decide(entry, seed, started, verdict, long=verdict.why == OTHER)
         return True
 
-    def decide(self, entry: Entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
+    def decide(self, entry: Entry, seed: str | None, started: float, verdict: Verdict, long: bool = False) -> None:
         self.books.trouble.pop(entry.digest, None)
         self.books.looked[entry.digest] = {"long": long, "seed": seed, "seconds": round(time.time() - started, 1), **verdict.as_dict()}
         if single := self.hashes.get(entry.contract, ("", 0.0, ""))[2]:
             self.books.looked[entry.digest]["unchecked"] = f"only {single} confirmed the contract's code"
 
-    def failed(self, entry: Entry, seed: str, problem: Exception, now: int) -> None:
+    def failed(self, entry: Entry, seed: str | None, problem: Exception, now: int) -> None:
         """A node that is down, or an answer made to break the check. It is tried again and keeps its place until then. Where the
         nodes are silent about the contract's code or differ, the answer is not to blame, and it is tried as often as it takes."""
         tried = self.books.trouble.get(entry.digest, [0, 0])[0]
@@ -469,7 +480,7 @@ class Validator:
                 for entry in line:
                     seen = books.looked.get(entry.digest)
                     # Where the best answer has as much as a program can get that is not the same, no long check is needed.
-                    if not seen or (seen["long"] and books.ledger.best.get(contract, 0) < BEHAVIOUR):
+                    if not seen or (seen["long"] and books.ledger.best.get(contract, 0) < INEXACT):
                         break
                     self.close(entry, now)
                     settled = True
