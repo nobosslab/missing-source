@@ -18,7 +18,8 @@ program, so we do not publish answers for them ourselves. A miner who is not us 
 stays unanswered. Instead we order contracts whose makers or users asked in public for help with their source, and hand those in,
 one a day at most, each only after a second agent of ours cleared it. The first, on December 24, 2026, is a "trading bot" from a video:
 somebody [asked](https://forum.openzeppelin.com/t/39326) whether it was a scam. The source says yes: it passes all ETH on to a hidden
-address. These orders are ours, and the live page says so beside each.
+address. The second is a program that lost 27.349 WETH in July 2024. Its source was never public; ours shows the missing check:
+**[the case on one page](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)**. These orders are ours, and the live page says so beside each.
 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner in
 block [8,722,599][b2], first pay in block [8,723,247][b3], all on December 23, 2026. So far it has one validator and four

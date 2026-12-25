@@ -55,6 +55,8 @@ That report quotes lines of code. A decompiler gives lines that look right. We g
 at hand.
 
 Since December 24, 2026 this user can order any Solidity contract without public source, also one that was drained an hour ago and is on no board.
+[One case, done as such a report](https://nobosslab.github.io/missing-source-answers/case-452e253e.html): a program without source that lost 27.349 WETH in July 2024, written back in 28 minutes, and the check it
+lacked. We ordered it ourselves.
 What still stands in the way: we have not spoken with one of these people yet, and nobody but us has ordered.
 
 ## What a mainnet subnet costs
