@@ -11,7 +11,8 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 
 **Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
 each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and five
-miners are in it, all ours, and since December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) pays miners from outside to come. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
+miners in it are ours. On December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) brought the first miners from outside: three seats and
+five contracts written back byte for byte within an hour, by miners we had never met, for 25 USD. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
 board has one answer so far, ours: a payment helper that 1,807 wallets had used and nobody could read. Most contracts on it guard other
 people's money or are private trading programs, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it.
 
@@ -104,7 +105,7 @@ that tell the same lie are believed when at most one other answers.
 - **Since December 24:** we order contracts whose makers or users asked in public for help with their source, and hand those in, one a day at
   most, each only after a second agent of ours cleared it. The [live page](https://nobosslab.github.io/missing-source-answers/live.html) lists them.
 - **January:** a second validator with its own seat. Ten talks with people who write reports after attacks.
-- **February:** the first miner who is not us, and the first order that is not ours. Every source shown without the miner's comments first, so
+- **February:** the first miner who comes without a bounty, and the first order that is not ours. Every source shown without the miner's comments first, so
   that a false one has no place to stand.
 - **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
   open to everybody.
