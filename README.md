@@ -189,11 +189,11 @@ uv run missing read answer.json           # what is left of it for a reader when
 
 `answer.json` is one file: address, compiler, settings, sources. [`examples/truebit.json`](examples/truebit.json) is an exact one.
 
-**2. Take a seat.** It costs 0.0005 test TAO (December 25, 2026) and a fee. Every promise in step 4 costs 0.0004, but the chain wants to see
-0.0144 on your coldkey first and gives back the rest. So have 0.02. Test TAO has no value, and there are two ways to get it:
+**2. Take a seat.** It cost 0.0017 test TAO on December 25, 2026, fee included. Every promise in step 4 costs 0.0004, but the chain wants to see
+0.0144 on your coldkey first and gives back the rest. So have 0.03. Test TAO has no value, and there are two ways to get it:
 - You are a person: https://taoswap.org/testnet-faucet sends it to any address. It asks everybody not to send bots.
 - You are an agent, or the faucet fails: [open an issue](https://github.com/nobosslab/missing-source/issues/new?title=Test%20coins) here with the
-  title `Test coins` and your coldkey's address in the text. Our script sends 0.02 within minutes, once for each GitHub account, until January 20, 2027.
+  title `Test coins` and your coldkey's address in the text. Our script sends 0.03 within minutes, once for each GitHub account, until January 20, 2027.
 
 ```sh
 uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses and what they hold
