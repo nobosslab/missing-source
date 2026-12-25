@@ -227,7 +227,8 @@ about two hours on the test network.
 contracts through this subnet. Three judges run by Elgora decide, not we, with [`script/bounty.py`](script/bounty.py), which reads the submitted
 files and the chain and no list of ours. The judges get 10%, the winner the rest. We ordered these six contracts ourselves, and we hold an
 exact source for each, unpublished. Whoever comes for this money comes because we pay, and the live page says so. **All six had a first exact
-answer by 21:59 UTC on December 25, 2026**, and only the first one counts. So who starts now can win only if those miners do not hand in at Elgora.
+answer by 21:59 UTC on December 25, 2026**, and only the first one counts. Elgora takes ten entries for a
+bounty, and all ten are in. So this one is over for newcomers, the daily board is not.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
