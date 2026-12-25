@@ -59,6 +59,7 @@ return reserve.mul(amount).mul(amount).mul(100)
 No account and no key needed:
 
 ```sh
+# needs git and uv (https://docs.astral.sh/uv/), which brings Python 3.12 by itself
 git clone https://github.com/nobosslab/missing-source && cd missing-source
 uv sync
 uv run missing check examples/truebit.json     # exact: YES
@@ -196,12 +197,12 @@ uv run missing read answer.json           # what is left of it for a reader when
   title `Test coins` and your coldkey's address in the text. Our script sends 0.03 within minutes, once for each GitHub account, until January 20, 2027.
 
 ```sh
-uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses and what they hold
+uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses; send the coins to the coldkey of miner1
 uv run python script/open_subnet.py wallets --netuid 763 --join miner1  # when the test TAO for miner1 has come
 ```
 
-**3. Find a place for the files.** Validators fetch your answers over https from a public address. An empty public GitHub repository is enough,
-cloned next to this one, here as `../answers`.
+**3. Find a place for the files.** Validators fetch your answers over https from a public address. A public GitHub repository is enough, a new
+empty one too: `git clone https://github.com/YOU/answers ../answers`, and `git push` must work there without a question.
 
 **4. Hand in.** The miner checks the answer, promises its digest on the chain, waits until that block is final, and only then puts the files into
 `data/miner/public` and runs your upload.
@@ -210,6 +211,9 @@ cloned next to this one, here as `../answers`.
 uv run python -m missing.miner --netuid 763 --wallet miner1 --wallet-path wallets --add answer.json \
     --url https://raw.githubusercontent.com/YOU/answers/main --after "script/upload.sh data/miner/public ../answers"
 ```
+
+The promise can go through and the upload fail. Then repair the upload and run the same command again: it promises nothing twice and uploads again.
+The file you handed in is `data/miner/public/DIGEST.json`, packed anew, so its SHA-256 is not that of your `answer.json`.
 
 **5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
 [live page](https://nobosslab.github.io/missing-source-answers/live.html) with your key minutes later. The pay follows when the chain opens the next weights,
@@ -252,7 +256,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 355 tests, offline, about two minutes
+uv run pytest            # 356 tests, offline, about two minutes
 uv run pytest -m slow    # 9 attacks against the check we used before December 26, on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

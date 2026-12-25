@@ -106,7 +106,8 @@ def main() -> None:
     async def run() -> None:
         async with bt.Subtensor(args.network) as chain:
             async def out() -> None:
-                if await miner.hand_in(chain) and args.after:
+                await miner.hand_in(chain)
+                if args.after and any(miner.public.glob("*.json")):  # also without news: the last upload may have failed
                     subprocess.run(shlex.split(args.after), check=True)
 
             for file in args.add:

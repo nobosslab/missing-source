@@ -44,7 +44,7 @@ async def main(args) -> None:
         print("a new subnet costs", await chain.subnets.subnet_registration_cost())
         for name, each in sorted(wallets.items()):
             address = each.coldkeypub.ss58_address
-            print(f"{name:8} {address}  {await chain.balances.get(address)}")
+            print(f"{name:8} coldkey {address} holds {await chain.balances.get(address)}, hotkey {each.hotkey.ss58_address}")
         owner = wallets["owner"]
         if args.open and netuid is None:
             before = {s.netuid for s in await chain.subnets.all()}

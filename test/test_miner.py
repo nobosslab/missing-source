@@ -1,5 +1,7 @@
 """What a newcomer types first."""
+import subprocess
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace as Thing
 
 import httpx
@@ -39,3 +41,25 @@ def test_the_board_is_taken_from_our_page_and_a_failure_is_one_plain_line(tmp_pa
     monkeypatch.setattr(audit, "get", broken)
     with pytest.raises(SystemExit, match="No board"):
         cli.board(Thing(day=today, own=False, out=tmp_path / "other.json"))
+
+
+def test_the_upload_starts_in_an_empty_repository_and_can_be_repeated(tmp_path, monkeypatch):
+    for name, value in dict(GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@a.example", GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@a.example").items():
+        monkeypatch.setenv(name, value)
+    git = lambda *words: subprocess.run(["git", *map(str, words)], check=True, capture_output=True, text=True).stdout
+    there, public, mine, other = tmp_path / "there.git", tmp_path / "public", tmp_path / "mine", tmp_path / "other"
+    git("init", "-q", "--bare", "-b", "main", there)
+    git("clone", "-q", there, mine)
+    public.mkdir()
+    upload = lambda: subprocess.run([Path(__file__).parent.parent / "script/upload.sh", public, mine], check=True, capture_output=True)
+    held = lambda: git("-C", there, "ls-tree", "--name-only", "main").split()
+    (public / "aa.json").write_text("1")
+    upload()
+    upload()  # nothing new
+    assert held() == ["aa.json"]
+    git("clone", "-q", there, other)
+    (other / "README.md").write_text("somebody else")
+    git("-C", other, "add", "."), git("-C", other, "commit", "-qm", "x"), git("-C", other, "push", "-q")
+    (public / "bb.json").write_text("2")
+    upload()
+    assert held() == ["README.md", "aa.json", "bb.json"]
