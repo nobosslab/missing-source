@@ -31,7 +31,7 @@ holds no seat.
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 30 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
+| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
@@ -85,8 +85,9 @@ uv run missing audit
 ```
 
 It reads the promises, the orders and the weights from the test network, fetches the miners' files, and runs the validator's own
-code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. Exact
-answers take seconds. An answer that is not exact can take 25 minutes, so it is marked `not repeated` unless you add `--slow`.
+code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. An answer
+takes seconds, exact or not. Only two inexact ones from before December 26, 2026 were judged by an older rule that can take 25 minutes, so they
+are marked `not repeated` unless you add `--slow`.
 That also makes those boards again from Ethereum that set the price of a judged contract. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
 answers, the weights, the orders and both boards, all the same.
 
@@ -151,7 +152,7 @@ Ethereum ──► board: the open contracts of the day, the same for every vali
    miner ──► writes source, checks it with the same compiler
                 │  1. digest on Bittensor      2. files over https, once that block is final
                 ▼
- validator ──► compiles, compares; if not exact, runs both programs on the same calls
+ validator ──► compiles, compares; if not exact, looks which functions compile to the same code
                 │
                 ▼
    weights ──► paid for the improvement over the best answer so far; what nobody earned is burned
@@ -163,7 +164,8 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 |---|---|
 | `missing/board.py`, `fees.py` | which contracts are open, and what each is worth |
 | `missing/build.py`, `compare.py`, `bytecode.py` | compile a stranger's source in a box and compare it with the chain |
-| `missing/behaviour.py`, `state.py` | the second check: both programs, same state, same calls |
+| `missing/parts.py` | the second check, for sources that are not exact: which functions are equal, instruction by instruction |
+| `missing/behaviour.py`, `state.py` | what the second check was before December 26, 2026: both programs, same state, same calls. Kept to repeat old verdicts |
 | `missing/score.py`, `ledger.py` | one answer → a number; many answers → who is paid |
 | `missing/wire.py`, `orders.py` | promises, files, buyers' orders |
 | `missing/validator.py`, `miner.py` | the two programs people run |
@@ -195,8 +197,7 @@ uv run python -m missing.validator --netuid 763 --wallet W
 ```
 
 Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU and no key for any service:
-public nodes are enough. Add `--dry` to watch without a wallet. An exact answer costs about a second. One that is not exact
-took up to 25 minutes on public nodes.
+public nodes are enough. Add `--dry` to watch without a wallet. An answer costs some seconds, exact or not.
 
 The first start makes the boards of the last two weeks, about five minutes each. Orders it takes from the blocks that our
 published verdicts name, and reads what was burned there from the chain itself. All other blocks it searches meanwhile. That
@@ -222,8 +223,8 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 251 tests, offline, about a minute and a half
-uv run pytest -m slow    # 9 attacks against the behaviour check on saved mainnet state, two minutes
+uv run pytest            # 346 tests, offline, about two minutes
+uv run pytest -m slow    # 9 attacks against the check we used before December 26, on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat
 ```

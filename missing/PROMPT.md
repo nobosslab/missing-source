@@ -13,7 +13,8 @@ tells you for certain when you have it.
 - `missing check answer.json` compiles your answer and compares it with the chain. When it is not
   exact it tries other settings, matches the functions one by one (jump targets do not count, and a
   function with a wrong name is still found) and shows the first differing places, `chain | yours`,
-  with your source line. `--places N` shows more, `--quick` leaves the settings alone.
+  with your source line. `--places N` shows more, `--quick` leaves the settings alone. At the end it says what the
+  answer would earn as it is, and how much each function that is not equal yet would add.
 - `missing name 0x75ea0582 --args "string,string" --stem setNameAndSymbol` finds a made-up name with
   that id. It takes a minute or two, sometimes five.
 - `missing words 0x0fea20a7:bytes32 0xe805…(whole event hash):address --hints solver,refund` searches real names first:
@@ -34,8 +35,7 @@ tells you for certain when you have it.
 ```
 
 Put everything into one or more files inside `sources`. `settings` may also hold `viaIR` and `libraries`.
-If your answer stays short of exact, add `"immutables": {"NAME": "0x…"}` with a value for each
-immutable; `missing show` lists the likely ones. An exact answer does not need them.
+Immutables need no values: they are read from the chain.
 
 ## How to get there
 
@@ -70,6 +70,20 @@ immutable; `missing show` lists the likely ones. An exact answer does not need t
      and file names are free.
 6. **After `exact: YES`, read your comments and names once more.** The check cannot see a wrong comment.
    Compare each one with what the code does, not with what you believed on the way.
+
+## When it does not get exact
+
+Exact earns everything, anything else half at most. An inexact answer is paid for the functions whose compiled code is equal,
+instruction by instruction, with every internal function they call. That a function *behaves* the same counts nothing.
+
+- **The settings come first.** With a wrong number of runs nearly every function differs, and all your work earns nothing.
+- Finish one function after the other, the one first that `missing check` says would add most. An internal function that many
+  others call is worth more than its size: one difference in it costs all of them.
+- The first quarter of a program is not paid. Getters and library functions alone bring nothing.
+- Every public function must have an id that the original has. One more, or one wrong name, and the whole answer gets 0. Leave a
+  function out rather than guess its id wrong; best is a made-up name with the right id (`missing name`).
+- A function that you cannot read stays out or stays honest: say in a comment that it is not equal. Do not write bytecode down as
+  assembly or as data. It earns nothing.
 
 ## Write for a reader
 

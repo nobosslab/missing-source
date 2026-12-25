@@ -88,9 +88,11 @@ calculation, line by line: [MECHANISM.md](MECHANISM.md#planting-your-own-contrac
 
 ## Why Bittensor
 
-The work is hard and open-ended, and the check of an exact answer takes a second and has one right result. Most subnets need a judge.
-Here the judge is a compiler. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
-late, and unearned pay is burned. [30 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Two we cannot
+The work is hard and open-ended, and the check of an answer takes seconds and has one right result. Most subnets need a judge.
+Here the judge is a compiler, also for a source that is not exact yet: only functions that compile to the same code are paid, half at most.
+Until December 25, 2026 we paid such a source for behaving the same, and a review by an agent who had not written the code found a source
+that did so without reading anything. That is closed. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
+late, and unearned pay is burned. [36 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Two we cannot
 fully stop. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. And two public Ethereum nodes
 that tell the same lie are believed when at most one other answers.
 

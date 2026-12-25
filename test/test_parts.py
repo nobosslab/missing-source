@@ -131,6 +131,19 @@ def test_a_source_that_carries_the_bytecode_as_data_and_runs_it_earns_nothing(na
     assert named.score == 0 and named.share < 0.1 and named.why.startswith("another program")
 
 
+@pytest.mark.parametrize("name", ["klik-router", "sweep-helper"])
+@pytest.mark.parametrize("does", [
+    "", "revert();",
+    "(bool ok, bytes memory r) = address(0xE592427A0AEce92De3Edee1F18E0157C05861564).delegatecall(msg.data); if (!ok) assembly { revert(add(r, 32), mload(r)) } assembly { return(add(r, 32), mload(r)) }",
+    'bytes memory c = hex"CODE"; address a; assembly { a := create(0, add(c, 32), mload(c)) } (bool ok, bytes memory r) = a.delegatecall(msg.data); require(ok); assembly { return(add(r, 32), mload(r)) }',
+], ids=["empty", "reverts", "forwards", "deploys"])
+def test_hollow_answers_earn_nothing(name, does):
+    answer, code = example(name)
+    does = does.replace("CODE", "61" + f"{len(code):04x}" + "80600a5f395ff3" + code.hex())
+    verdict = judge(source(f"fallback() external payable {{ {does} }}", answer["compiler"], answer["settings"]), code)
+    assert verdict.score == verdict.share == 0 and verdict.why.startswith("another program")
+
+
 @ways
 def test_right_names_with_nothing_behind_them_earn_nothing(version, settings):
     text = WORK + A + B + C

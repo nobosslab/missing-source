@@ -285,8 +285,8 @@ class Pair:
         todo: list[tuple[Frame, int, int, tuple]] = []
 
         def enter(frame: Frame, i: int, j: int, stack: tuple) -> None:
-            self.count(1 + len(stack) // 16)
             (i, before), (j, ours) = a.onward(i), b.onward(j)
+            self.count(1 + (len(stack) + len(before) + len(ours)) // 16)
             here.update(before), there.update(ours)
             if (i, j) in stop:
                 return
