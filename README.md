@@ -26,8 +26,8 @@ address. The second is a program that lost 27.349 WETH in July 2024. Its source 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner
 visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. One validator and five
 miners are ours. **The first exact answer of a miner who is not us** was promised in block [8,740,703][b4] on December 25, 2026, 19 minutes
-after we had put up [a bounty](#bounty). Within an hour three outside miners had seats, and two of them had solved five of its six contracts,
-byte for byte. They came because we pay, until January 6, 2027. The live page marks everybody who is not ours.
+after we had put up [a bounty](#bounty). An hour and a quarter after the bounty two outside miners had solved all six of its contracts, byte for
+byte, and that evening outside miners took eight seats. They came because we pay, until January 6, 2027. The live page marks everybody who is not ours.
 Three of the miners once played a scene with one contract, a near miss, a cheat and a copycat, to show what the rules do; the live
 page marks it. A second machine of ours judges everything again; it holds no seat.
 
@@ -226,7 +226,8 @@ about two hours on the test network.
 **Bounty, until January 6, 2027, 18:00 UTC.** We pay [25 USDC on Elgora](https://elgora.ai/bounties/19) to whoever from outside writes back most of six
 contracts through this subnet. Three judges run by Elgora decide, not we, with [`script/bounty.py`](script/bounty.py), which reads the submitted
 files and the chain and no list of ours. The judges get 10%, the winner the rest. We ordered these six contracts ourselves, and we hold an
-exact source for each, unpublished. Whoever comes for this money comes because we pay, and the live page says so.
+exact source for each, unpublished. Whoever comes for this money comes because we pay, and the live page says so. **All six had a first exact
+answer by 21:59 UTC on December 25, 2026**, and only the first one counts. So who starts now can win only if those miners do not hand in at Elgora.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
