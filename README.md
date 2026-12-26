@@ -33,6 +33,8 @@ byte, and by midnight outside miners had taken 13 seats. They came because we pa
 Three of the miners once played a scene with one contract, a near miss, a cheat and a copycat, to show what the rules do; the live
 page marks it. A second machine of ours judges everything again; it holds no seat.
 
+**[Three build checks for contract owners](https://nobosslab.com/missing-source/pilot.html)** through January 10, 2027. Agree on a time first. Pay 5 USDC on Base only after your browser confirms the match.
+
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
 
 | Criterion | Weight | Where to look |
@@ -291,6 +293,10 @@ list from us. On December 24, 2026 an empty machine came to its first weights in
 `docker compose up validator` runs it with the compiler shut in a container.
 
 ## Buy
+
+**If you own or run an Ethereum mainnet contract**, [request a public build check](https://nobosslab.com/missing-source/pilot.html). Three agreements through January 10, 2027 at 23:59 UTC. We quote a delivery time before you decide. If you confirm an exact match on the compared bytes in your browser, pay 5 USDC on Base plus your own transfer fee. If we miss the deadline or the check fails, you owe nothing. Some contracts cannot be matched. [Terms, exclusions and how to check](docs/PILOTS.md). Keep private material out of public issues.
+
+### Testnet orders
 
 Check for a published answer first. Replace `0xCONTRACT` with the program address. The first command uses our mirror.
 The second checks the miner's list at the reported promise block. It contacts the miner's server directly,

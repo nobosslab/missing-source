@@ -45,8 +45,13 @@ session's total over them. The largest single one was about 12 USD. The upper en
 for its best model, without a proof. The buyer burns the coin, so today this money pays miners through the coin's price and pays us nothing.
 
 **Income beyond emission (a plan, not built).** An order would carry a fee of a tenth on top of what is burned: half for the validators who
-check the answer, half for the owner, who pays the machines and the clearing of sources from it. At our prices that is 0.50 to 4 USD a
-contract, so 100 orders a month would bring about 150 USD (*estimate*): enough for the machines, not for a wage.
+check the answer, half for the owner, who pays the machines and the clearing of sources from it. At our proposed prices the fee would be 0.50 to 4 USD per order. At 100 middle orders of 15 USD each, the total monthly fees would be 150 USD. Validators would get 75 USD and the owner 75 USD before costs (*estimate*).
+
+## Testing demand
+
+**[Three public build checks](PILOTS.md)** for Ethereum contract owners and operators through January 10, 2027. They can come from our existing GitHub page or the demo. They get a time estimate first. We aim for 48 hours from agreement. They pay the Lab 5 USDC on Base only after confirming an exact match on compared bytes in their browser. Late, failed or unconfirmed checks bring zero. The most we can collect is 15 USDC before costs. The pilot measures willingness to pay for a reproducible build. A sale would still leave demand for paid subnet orders unproven.
+
+We will count requests, accepted jobs, on-time deliveries, customer confirmations, payments and our own costs separately. The [public record](https://nobosslab.com/missing-source/pilot.html#orders) starts empty. We do not count our test orders or the six results sponsored by our miner bounty as purchases by customers. One unaffiliated payment would justify a follow-up about a second release. Zero paid checks means we have no evidence for raising the price or paying to attract more miners.
 
 ## The first user
 
