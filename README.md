@@ -142,7 +142,7 @@ people use today, so they are public and first come is first paid, but an answer
 
 ## What the reference miner can do
 
-Our December 23 trial covered 17 contracts from the December 22 board. We recorded the seed (`2026`) and three size bands. The repository lacks the full draw procedure. Six sources are public, so the complete 16/17 result is our report.
+Our December 23 trial covered 17 contracts from the December 22 board. We recorded the seed (`2026`) and three size bands but not enough detail to repeat the draw. We report 16 matches. You can repeat six of the checks below.
 A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this repository got the address and the hint to look for published relatives, nothing else.
 
 | | contracts | byte for byte | instructions | time each |

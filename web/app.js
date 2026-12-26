@@ -93,15 +93,37 @@ function hang({ open, found }) {
 const answers = new Map();
 async function load(entry) {
   if (!answers.has(entry.name)) {
-    const got = await fetch(`found/${entry.name}`);
+    const got = await fetch(`found/${entry.name}`, { signal: AbortSignal.timeout(20000) });
     if (!got.ok) throw new Problem("The answer could not be loaded. Please try again.");
-    answers.set(entry.name, await got.json());
+    const data = await got.json();
+    const address = entry.address.toLowerCase(), answer = data?.answer;
+    if (data?.address?.toLowerCase() !== address || answer?.address?.toLowerCase() !== address)
+      throw new Problem("This file names a different contract. It was not opened.");
+    const sources = answer.sources;
+    if (!sources || !Object.keys(sources).length || Object.values(sources).some((text) => typeof text !== "string")
+      || typeof answer.contract !== "string" || !Object.hasOwn(sources, answer.contract.slice(0, answer.contract.lastIndexOf(":")))
+      || typeof answer.compiler !== "string" || answer.settings?.optimizer === null
+      || (data.mark && !Object.hasOwn(sources, data.mark.file)) || (data.try && !data.mark))
+      throw new Problem("The answer file is incomplete.");
+    answers.set(entry.name, data);
   }
   return answers.get(entry.name);
 }
 
+let posterRequest = 0;
 async function show(entry) {
-  const { answer, mark } = await load(entry), dialog = $("opened");
+  const request = ++posterRequest;
+  let got;
+  try { got = await load(entry); }
+  catch (problem) {
+    if (request === posterRequest) {
+      loadFailed(problem, () => show(entry));
+      $("check").scrollIntoView();
+    }
+    return;
+  }
+  if (request !== posterRequest) return;
+  const { answer, mark } = got, dialog = $("opened");
   $("opened-title").textContent = entry.title;
   $("opened-what").textContent = entry.what;
   $("opened-know").textContent = entry.know;
@@ -195,6 +217,9 @@ function open(file, at) {
 }
 function restart() {
   now.stop?.abort();
+  now.stop = null;
+  $("run").textContent = "Compile and compare";
+  $("run").classList.remove("busy");
   grid.cells = null;
   $("steps").replaceChildren(); $("verdict").replaceChildren(); $("agreed").hidden = true;
   canvas.setAttribute("aria-label", "One square for each byte of the program. Nothing is checked yet.");
@@ -211,15 +236,40 @@ $("change").addEventListener("click", () => {
 });
 
 /** Until a source is loaded there is nothing to press: a click would be lost, so the buttons are grey. */
-function ready(is) { $("run").disabled = $("go").disabled = !is; }
-
+function ready(is) {
+  $("go").textContent = is ? "Compile and compare it now" : "One moment …";
+  for (const id of ["run", "go", "file", "text", "change", "undo"]) $(id).disabled = !is;
+}
+function loadFailed(problem, retry) {
+  const message = problem instanceof Problem ? problem.message : "The answer could not be loaded.";
+  $("verdict").replaceChildren(el("p", {}, message), el("button", {
+    className: "button light", type: "button", textContent: "Try again", onclick: retry,
+  }));
+}
+const radio = (entry) => document.querySelector(`#pick input[value="${CSS.escape(entry.name)}"]`);
+let selection = 0;
 async function choose(entry) {
-  document.querySelector(`#pick input[value="${CSS.escape(entry.name)}"]`).checked = true;
-  now.stop?.abort();
-  now.entry = null;
+  const request = ++selection;
+  posterRequest++;
+  radio(entry).checked = true;
   ready(false);
+  restart();
+  $("verdict").replaceChildren(el("p", {}, `Loading ${entry.title} …`));
   let got;
-  try { got = await load(entry); } catch (problem) { $("verdict").replaceChildren(el("p", {}, problem instanceof Problem ? problem.message : "The answer could not be loaded. Please try again.")); ready(answers.size > 0); return; }
+  try { got = await load(entry); }
+  catch (problem) {
+    if (request !== selection) return false;
+    if (now.entry) radio(now.entry).checked = true;
+    else radio(entry).checked = false;
+    ready(!!now.entry);
+    if (!now.entry) {
+      $("go").disabled = false;
+      $("go").textContent = "Try loading again";
+    }
+    loadFailed(problem, () => choose(entry));
+    return false;
+  }
+  if (request !== selection) return false;
   Object.assign(now, { entry, answer: got.answer, sources: { ...got.answer.sources } });
   const { optimizer = {}, evmVersion, viaIR } = got.answer.settings ?? {};
   $("settings").textContent = [`solc ${got.answer.compiler}`, optimizer.enabled ? `optimizer on, ${optimizer.runs ?? 200} runs` : "optimizer off", viaIR && "via IR", evmVersion].filter(Boolean).join(", ");
@@ -229,6 +279,7 @@ async function choose(entry) {
   restart();
   open(got.mark?.file ?? Object.keys(now.sources)[0]);
   ready(true);
+  return true;
 }
 
 // The run
@@ -253,23 +304,30 @@ $("run").addEventListener("click", async () => {
     loading.catch(() => {});
     const load = step(`Loading the compiler ${answer.compiler} …`);
     const bench = await compiler(answer.compiler, signal, (size) => load(`Loading the compiler ${answer.compiler} … ${mb(size)} MB unpacked`));
+    signal.throwIfAborted();
     load(`The compiler ${answer.compiler}, ${mb(bench.size)} MB unpacked. Its SHA-256 is the published one.`);
     const make = step("Compiling …"), begun = performance.now();
     const built = await build(bench, { ...answer, sources }, signal);
+    signal.throwIfAborted();
     make(`Compiled in ${((performance.now() - begun) / 1000).toFixed(2)} seconds.`);
-    const chain = await loading, result = compare(built, chain), whole = result.theirs.length;
+    const chain = await loading;
+    signal.throwIfAborted();
+    const result = compare(built, chain);
     const count = step("Comparing …");
     let seen = 0, good = 0;
     await fill(result.cells, signal, (upTo) => { for (; seen < upTo; seen++) good += result.cells[seen] === AGREES; count(`Comparing … ${number(good)} bytes agree`); });
-    count(`Compared ${number(whole)} bytes. Left out: ${number(result.note)} bytes at the end, where the compiler notes its version and a hash of the source text.`);
+    signal.throwIfAborted();
+    const skipped = result.cells.reduce((n, cell) => n + (cell === LEFT_OUT || cell === FROM_CHAIN), 0);
+    const compared = result.cells.length - skipped;
+    count(`Compared ${number(compared)} bytes. Left out ${number(skipped)} bytes of compiler notes, source hashes and deployment values.`);
     if (result.values.length) step(`Read from the chain: ${result.values.length === 1 ? "one value" : `${result.values.length} values`} that only the deployment knows.`);
-    canvas.setAttribute("aria-label", `One square for each byte. ${number(result.agree)} of ${number(whole)} agree.`);
+    canvas.setAttribute("aria-label", `One square for each byte. ${number(result.agree)} of ${number(compared)} checked bytes agree. ${number(skipped)} left out.`);
     const same = Object.keys(sources).every((f) => sources[f] === answer.sources[f]);
     if (result.exact) {
       $("agreed").hidden = false;
-      verdict.replaceChildren(el("p", { className: "says" }, "Every byte agrees."),
+      verdict.replaceChildren(el("p", { className: "says" }, "Every compared byte agrees."),
         el("p", {}, same ? "This source gives the very program that runs on Ethereum." : "Your changes did not touch the program. Comments and names of variables leave no trace in it."));
-    } else verdict.replaceChildren(...difference(result, built, sources));
+    } else verdict.replaceChildren(...difference(result, built, sources, compared));
   } catch (problem) {
     if (signal.aborted) { if (now.stop === stop) $("steps").replaceChildren(el("li", {}, "Stopped.")); } else {
       if (!(problem instanceof Problem)) console.error(problem);
@@ -280,7 +338,7 @@ $("run").addEventListener("click", async () => {
   if (!now.stop) { $("run").textContent = "Compile and compare"; $("run").classList.remove("busy"); }
 });
 
-function difference({ first, ours, theirs, agree }, built, sources) {
+function difference({ first, ours, theirs, agree }, built, sources, compared) {
   if (first === null) return [el("p", { className: "says" }, "Not the same program."), el("p", {}, "The values set at deployment do not fit together.")];
   const from = Math.max(0, first - 5), hex = (code) => Array.from({ length: 11 }, (_, i) => from + i).map((at) => {
     const byte = at < code.length ? code[at].toString(16).padStart(2, "0") : "--";
@@ -290,7 +348,7 @@ function difference({ first, ours, theirs, agree }, built, sources) {
   return [
     el("p", { className: "says" }, `First difference: byte ${number(first)}.`),
     el("dl", { className: "bytes" }, row("Chain", ""), row("Yours", "")),
-    el("p", {}, `${number(agree)} of ${number(theirs.length)} bytes still agree at their place. `
+    el("p", {}, `${number(agree)} of ${number(compared)} checked bytes agree at their place. `
       + (longer ? `Your program is ${number(Math.abs(longer))} ${Math.abs(longer) === 1 ? "byte" : "bytes"} ${longer > 0 ? "longer" : "shorter"}, so what comes behind the change has moved.` : "Both programs have the same length.")),
     ...(place ? [el("p", {}, `That byte comes from ${place.file}, line ${place.line}:`), el("pre", { tabIndex: 0 }, place.text)] : []),
   ].map((part) => { if (part.className === "bytes") part.querySelectorAll("dd").forEach((dd, i) => dd.replaceChildren(...hex(i ? ours : theirs))); return part; });
@@ -310,12 +368,14 @@ $("compare").addEventListener("click", async () => {
       return file.json();
     }));
     const counts = compareReports(...reports);
-    const { boards, rows, judged, skipped, exact, conflicts, missing } = counts;
+    const { boards, rows, judged, skipped, exact, reference, solvedBefore, offBoard, conflicts, missing } = counts;
+    const other = skipped - solvedBefore - offBoard;
     const when = reports.map((file) => new Date(file.last_round).toISOString().slice(0, 16).replace("T", " "));
     const title = conflicts ? `Disagreement in ${conflicts} records.` :
       missing || !boards || !rows ? "Incomplete comparison." : "The two reports agree.";
     status.replaceChildren(el("strong", {}, title),
-      el("p", {}, `${boards} matching boards and ${rows} matching submissions. Of those, ${judged} were graded, ${exact} were exact matches and ${skipped} went ungraded.`),
+      el("p", {}, `${boards} matching boards and ${rows} matching submissions. ${judged} were graded and ${exact} matched exactly, ${reference} of them by our own miner Ben.`),
+      ...(skipped ? [el("p", {}, `${solvedBefore + offBoard} were skipped: ${solvedBefore} because the contract was already solved, ${offBoard} because it was not on a board.${other ? " " + other + " more are waiting or were skipped for another reason." : ""}`)] : []),
       ...(missing ? [el("p", {}, `${missing} records appear on only one machine. Try again after the next round.`)] : []),
       el("small", {}, `Reported at ${when.join(" and ")} UTC. These are submissions, not distinct contracts or customers.`));
   } catch {
@@ -323,7 +383,7 @@ $("compare").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 
-const answer = await fetch("board.json").catch(() => null);
+const answer = await fetch("board.json", { signal: AbortSignal.timeout(20000) }).catch(() => null);
 if (!answer?.ok) { $("go").textContent = "Not loaded"; $("go-note").textContent = "The page did not load completely. Please load it again."; throw new Error("board.json did not load"); }
 const board = await answer.json();
 $("pick").append(...board.found.map((entry) => el("label", {}, el("input", { type: "radio", name: "pick", value: entry.name, onchange: () => choose(entry) }), el("span", {}, entry.title))));
@@ -331,11 +391,10 @@ hang(board);
 const first = board.found.find((f) => f.name === "truebit.json") ?? board.found[0];
 $("go").addEventListener("click", async () => {
   $("pick").scrollIntoView();
-  if (now.entry !== first) await choose(first);
+  if (now.entry !== first && !(await choose(first))) return;
   if (!now.stop) $("run").click();
   $("run").focus({ preventScroll: true });
 });
 await choose(first);
-$("go").textContent = "Compile and compare it now";
 const asked = board.found.find((f) => `#${f.address}` === location.hash.toLowerCase());
 if (asked) await show(asked);

@@ -144,7 +144,7 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 
 | attack | what it earns | test |
 |---|---|---|
-| put your own contract on the board | at most half of what your calls burned: about 5 USD for 16 USD, [reckoned below](#planting-your-own-contract). On the boards of December 23 to 25 it was 35 points | `test_board.py`, `test_fees.py` |
+| put your own contract on the board | half of what we estimate your calls burned: about 5 USD for 16 USD in our example, [reckoned below](#planting-your-own-contract). On the boards of December 23 to 25 it was 35 points | `test_board.py`, `test_fees.py` |
 | wait for the board that happened to see too many of your calls | half on average, whichever board it is: what was burned is drawn once for all boards, apart from the sample that lists contracts | `test_fees.py`, 400 calls in one day |
 | call ten contracts of your own in one transaction | the fee counts for the one address the transaction was sent to | `test_fees.py` |
 | one busy proxy that lends its calls to a new program every day | nothing: it must point to the same program at the start of every day of the two weeks | `test_board.py` |
@@ -207,8 +207,7 @@ What it brings, with three users and 13,500 live instructions:
 | until the board of December 25 | 35 points | 1,446 | up to 950 USD |
 | from the board of December 26 on | 0.14 to 0.20 points | 6 to 8 | 4 to 5 USD |
 
-**So the trick now loses about two thirds of what it costs.** The rule is the one for orders: whoever makes the calls himself is
-the one who burned the fees, and gets half back at most.
+**In this example the trick loses about two thirds of what it costs.** A contract is worth at most half of the fees we estimate its calls burned. The estimate reads one block an hour, so it can come out too high or too low.
 
 **What it does to honest contracts.** We made both real boards again with the rule:
 

@@ -62,7 +62,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
     const began = Date.now();
     await page.locator("#go").click();
     await page.locator("#verdict .says").waitFor({ timeout: 180000 });
-    want((await page.locator("#verdict .says").textContent()) === "Every byte agrees.", `${kind}: pressed on the first screen: every byte agrees (${((Date.now() - began) / 1000).toFixed(1)} s)`);
+    want((await page.locator("#verdict .says").textContent()) === "Every compared byte agrees.", `${kind}: pressed on the first screen: every compared byte agrees (${((Date.now() - began) / 1000).toFixed(1)} s)`);
     await page.waitForTimeout(900); // the page glides there
     want(await page.locator("#cells").evaluate((c) => { const r = c.getBoundingClientRect(); return r.top < innerHeight * .8 && r.bottom > 0; }), `${kind}: and the squares are in sight`);
     await picture("1c-pressed");
@@ -84,7 +84,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
     await page.getByRole("radio", { name: entry.title }).check({ force: true });
     await page.locator("#settings").filter({ hasText: entry.solc }).waitFor();
     const began = Date.now(), says = await run();
-    want(says === "Every byte agrees.", `${kind}: ${entry.title}: ${says} (${((Date.now() - began) / 1000).toFixed(1)} s)`);
+    want(says === "Every compared byte agrees.", `${kind}: ${entry.title}: ${says} (${((Date.now() - began) / 1000).toFixed(1)} s)`);
     if (entry.name === "truebit.json") await page.locator("#check").screenshot({ path: join(shots, `${kind}-3-check-agrees.png`) });
     await page.locator("#change").click();
     await page.locator("#verdict .says").filter({ hasText: "First difference" }).waitFor({ timeout: 180000 }).catch(() => {});
@@ -95,7 +95,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   if (process.env.ONLY !== "pictures") {
     const box = page.locator("#text"), source = await box.inputValue();
     await box.fill(source.replace(/^contract /m, "// only a comment\ncontract "));
-    want((await run()) === "Every byte agrees.", `${kind}: a comment changes nothing`);
+    want((await run()) === "Every compared byte agrees.", `${kind}: a comment changes nothing`);
     await box.fill(source.replace(/^contract /m, "contrakt <img src=x onerror=alert(1)> "));
     want((await run()) === "This does not compile." && (await page.locator("#verdict img").count()) === 0, `${kind}: a broken source shows the compiler's words as text`);
     await page.locator("#undo").click();

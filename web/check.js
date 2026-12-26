@@ -150,16 +150,16 @@ export function compare(built, chain) {
     honest &&= seen.size === 1 && [...seen][0].length === 64;
     values.push([...seen][0]);
   }
-  let first = null, agree = 0;
+  let first = null;
   for (let i = 0; i < theirs.length; i++) {
     const same = i < ours.length && ours[i] === masked[i];
     cells[i] = same ? AGREES : DIFFERS;
-    agree += same;
     if (!same) first ??= i;
   }
   if (first === null && ours.length > theirs.length) first = theirs.length;
   for (const [start, length] of hashes) for (let i = start; i < start + length; i++) if (cells[i] === AGREES) cells[i] = LEFT_OUT;
   for (const places of built.holes) for (const { start, length } of places) for (let i = start; i < start + length; i++) if (cells[i] === AGREES) cells[i] = FROM_CHAIN;
+  const agree = cells.reduce((n, cell) => n + (cell === AGREES), 0);
   return { exact: first === null && honest, first, agree, cells, ours, theirs, values, note: chain.length - theirs.length };
 }
 

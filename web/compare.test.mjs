@@ -10,7 +10,7 @@ function report(validator) {
 const a = report('one');
 test('ignores order and auxiliary prose and counts zero, skipped and exact separately', () => {
   const b = report('two'); b.verdicts.reverse(); b.verdicts[0].why = 'explained'; b.solved = 0;
-  assert.deepEqual(compare(a,b), {boards:1, rows:3, judged:2, exact:1, skipped:1, missing:0, conflicts:0});
+  assert.deepEqual(compare(a,b), {boards:1, rows:3, judged:2, exact:1, skipped:1, reference:0, solvedBefore:0, offBoard:0, missing:0, conflicts:0});
 });
 test('separates different publication times from disagreements', () => {
   const b = report('two'); b.verdicts.pop(); b.boards = {};
@@ -35,4 +35,22 @@ test('refuses partial, duplicate, empty and mislabelled files', () => {
     const b = report('two'); change(b); assert.throws(()=>compare(a,b));
   }
   assert.throws(()=>compare({...a,verdicts:[]},none));
+});
+test("count the team's reference miner and explain why rows were skipped", () => {
+  const x = report("one"), y = report("two");
+  for (const r of [x,y]) {
+    r.verdicts[0].hotkey = "5HKU84CxmLdhYXYuGxV2xRyUZUE9UZLmwsLGiVfZb2WGiA2b";
+    r.verdicts[1].why = "not judged, solved before";
+    r.verdicts.push({...r.verdicts[1], hotkey:"C", why:"not on a board"});
+  }
+  const counts = compare(x,y);
+  assert.equal(counts.reference,1);
+  assert.equal(counts.solvedBefore,1);
+  assert.equal(counts.offBoard,1);
+  assert.equal(counts.skipped,2);
+  y.verdicts[1].why = "waits";
+  assert.equal(compare(x,y).conflicts,1);
+  x.verdicts[1].why = "waits";
+  const pending = compare(x,y);
+  assert.equal(pending.skipped - pending.solvedBefore - pending.offBoard, 1);
 });

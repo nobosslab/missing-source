@@ -27,19 +27,27 @@ function index(report, validator) {
   return { boards, rows };
 }
 
+// Ben's public testnet seat. Other miners in our team also have keys.
+const reference = "5HKU84CxmLdhYXYuGxV2xRyUZUE9UZLmwsLGiVfZb2WGiA2b";
+
 export function compare(first, second) {
   const a = index(first, "one"), b = index(second, "two");
-  const count = { boards: 0, rows: 0, judged: 0, exact: 0, skipped: 0, missing: 0, conflicts: 0 };
+  const count = { boards: 0, rows: 0, judged: 0, exact: 0, skipped: 0, reference: 0, solvedBefore: 0, offBoard: 0, missing: 0, conflicts: 0 };
   for (const [kind, fields] of [["boards", ["digest", "contracts"]], ["rows", ["contract", "score", "exact", "points", "share"]]]) {
     for (const key of new Set([...a[kind].keys(), ...b[kind].keys()])) {
       const left = a[kind].get(key), right = b[kind].get(key);
       if (!left || !right) count.missing++;
-      else if (fields.some((name) => left[name] !== right[name])) count.conflicts++;
+      else if (fields.some((name) => left[name] !== right[name]) ||
+               (kind === "rows" && left.score === null && left.why !== right.why)) count.conflicts++;
       else {
         count[kind]++;
         if (kind === "rows") {
-          if (left.score === null) count.skipped++;
-          else count.judged++;
+          if (left.score === null) {
+            count.skipped++;
+            if (left.why === "not judged, solved before") count.solvedBefore++;
+            if (left.why === "not on a board") count.offBoard++;
+          } else count.judged++;
+          if (left.exact && left.hotkey === reference) count.reference++;
           if (left.exact) count.exact++;
         }
       }
