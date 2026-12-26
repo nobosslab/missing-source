@@ -11,7 +11,6 @@ walk that does not end within LIMIT steps, and the function is not equal."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import cache
 
 from .build import Built
 from .bytecode import NAMES, ops, split_metadata
@@ -69,12 +68,14 @@ class Side:
         starts = {start - 1: name for name, places in (holes or {}).items() for start, length in places if length == 32}
         self.holes = {i: starts[op.at] for i, op in enumerate(found) if op.at in starts}
         self.odd = any(length != 32 for places in (holes or {}).values() for _, length in places)
+        self.paths: dict[int, tuple[int, tuple[int, ...]]] = {}  # what `onward` has found, kept no longer than the program
 
-    @cache
     def onward(self, i: int) -> tuple[int, tuple[int, ...]]:
         """The next instruction that does something. A mark one can jump to does nothing, and neither does a plain jump to a
         fixed place: whether a piece is jumped to or lies right behind the last one is up to the compiler's layout."""
-        passed: list[int] = []
+        if i in self.paths:
+            return self.paths[i]
+        start, passed = i, []
         while i < len(self.at):
             if self.op[i] == JUMPDEST:
                 passed.append(i)
@@ -84,7 +85,8 @@ class Side:
                 i = self.doors[self.push[i]]
             else:
                 break
-        return i, tuple(passed)
+        self.paths[start] = i, tuple(passed)
+        return self.paths[start]
 
     def entrance(self, id: str) -> tuple[int, list[tuple[int, tuple | None]]] | None:
         """Where a call of this function leaves the dispatcher, and what lies on the stack then: (value, where it is from,
