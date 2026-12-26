@@ -11,8 +11,7 @@ Every day at 00:00 UTC each validator makes the same board from Ethereum itself 
 2. All contracts called there are collected, proxies are followed to the code behind them.
 3. What has no source on Sourcify or on Etherscan's mirror goes on the board. Equal code counts once, also while it is
    open at another address.
-4. `worth = (1 + log2(users)) × live instructions / 1000`, but **at most half of the base fees that its callers burned in
-   these two weeks**. That limit holds from the board of December 26, 2026 on.
+4. `worth = (1 + log2(users)) × live instructions / 1000`, but **capped using half the estimated base fees over these two weeks**. This uses a separate hourly sample. The estimate can exceed actual fees. That limit holds from the board of December 26, 2026 on.
 
 The board of a day stays open for two weeks. Besides, whoever needs a certain contract can [order it](#buyers).
 

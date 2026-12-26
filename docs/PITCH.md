@@ -2,14 +2,14 @@
 
 Everything marked *estimate* is ours. Prices are from December 24, 2026: 1 TAO = 169 USD, 1 ETH = 1,568 USD.
 
-**Problem.** Money sits in contracts nobody can read. A sample of one chain on December 22, 2026 showed 60 programs, each in use by at
-least three people, without source on Sourcify or Etherscan's mirror. Attackers read them anyway: at least 36.7 million USD went in
+**Problem.** Money sits in contracts nobody can read. On December 22, 2026 we sampled 300 Ethereum blocks over 14 days. We found 60 programs used by at
+least three wallets, without source on Sourcify or Etherscan's mirror. Attackers read them anyway: at least 36.7 million USD went in
 [four attacks](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) in half a
 year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus sign.
 
 **Product.** Give us an address, get back Solidity that compiles to the same program, with a proof that anybody can repeat in a browser.
 
-**Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
+**Does it work?** We tested 17 contracts from one board. Six example sources are public. Our agent matched 16 of 17 byte for byte, in 1 to 54 minutes
 each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and five
 miners in it are ours. On December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) brought the first miners from outside: all six of
 its contracts written back byte for byte within 75 minutes, by two miners we had never met, for 25 USD. By midnight 13 seats were not ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
@@ -80,8 +80,7 @@ does not pay.
 
 Deploy a contract, keep its source, call it from own wallets until it is on the board, hand the source in. *Estimate:* that costs about
 16 USD. On our first three boards it would have brought up to 950 USD at the middle price of a mainnet coin. **From the board of December
-26, 2026 on it brings about 5 USD, so it loses.** The rule: a contract brings at most half of the base fees that its callers burned, and
-whoever plants one is that caller. Honest work still pays: the middle contract of our board of December 24 is worth 126 USD at that price,
+26, 2026 on we estimate it brings about 5 USD in this example.** The cap uses half the estimated base fees. We sample one block an hour over two weeks. Sampling and exchange rates can make actual returns higher or lower. Under the model the median December 24 contract would be worth 126 USD at that price,
 and the model time to solve one was 0.50 to 12 USD.
 
 What remains: whoever gets others to call his contract, or kept his real source back, is paid for a source he had all along. The

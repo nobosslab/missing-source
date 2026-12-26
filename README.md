@@ -13,6 +13,8 @@ answers that come in for them, sets the pay on chain and burns what nobody earne
 **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the contracts it has solved, every answer, what
 it got and why.
 
+**[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
+
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
 program, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it. Where an answer can hurt
 nobody, we give it. The first was a [payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82) from the board of December 25, 2026: 1,807 wallets had sent about 450 ETH through a program
@@ -113,8 +115,7 @@ docker build -t missing-source . && docker run --rm --read-only --tmpfs /tmp --t
   Once there is a second validator, nobody has to trust the owner for the pay either.
 - **Wanted.** Chainalysis counted at least [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost in four attacks on unverified contracts in the six months to
   June 2026, 26.2 million of it Truebit's. Attackers read bytecode with AI. The people who use these contracts cannot.
-- **There is always more.** On December 22, 2026 a sample of 53,193 calls touched 2,165 different programs. 60 of them,
-  each used by at least three people, had no source on Sourcify or Etherscan's mirror. That is one chain and one day. Our
+- **There is always more.** On December 22, 2026 we sampled 300 Ethereum blocks from the previous 14 days. The 53,193 calls touched 2,165 programs. Of those, 60 programs used by at least three wallets lacked source on Sourcify or Etherscan's mirror. Our
   validator's board of December 23 had 60 open contracts too, and the board of December 24 added 15 new programs.
 
 **Our own agent did 16 of 17. So why a market?** Because that was one supplier on one day, at about 3 USD of model time
@@ -130,7 +131,7 @@ people use today, so they are public and first come is first paid, but an answer
 
 ## What the reference miner can do
 
-On December 23, 2026 we drew 17 contracts by lot from the board of December 22, one draw with `random.seed(2026)`: all 5 small ones, 6 of the middle ones, 6 of the large ones.
+Our December 23 trial covered 17 contracts from the December 22 board. We recorded the seed (`2026`) and three size bands. The repository lacks the full draw procedure. Six sources are public, so the complete 16/17 result is our report.
 A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this repository got the address and the hint to look for published relatives, nothing else.
 
 | | contracts | byte for byte | instructions | time each |

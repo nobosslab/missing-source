@@ -44,6 +44,17 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   await picture("1-first");
   await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
   await wide("at first");
+  await page.locator("#compare").click();
+  await page.locator("#compare:enabled").waitFor();
+  const report = await page.locator("#agreement").innerText();
+  want(report.includes("matching submissions"), kind + " compared reports " + report);
+  await wide("with the two reports");
+  await picture("reports", page.locator("#reports"));
+  await page.route("**/verdicts/two.json", (r) => r.fulfill({ json: {} }));
+  await page.locator("#compare").click();
+  await page.locator("#compare:enabled").waitFor();
+  want((await page.locator("#agreement").innerText()).includes("Could not compare"), kind + ": no success on partial data");
+  await page.unroute("**/verdicts/two.json");
   want(await page.locator(".poster").count() === (kind === "phone" ? 8 : 12) && await page.locator(".poster.known").count() === board.found.length, `${kind}: the first posters hang, all ${board.found.length} found ones among them`);
   await page.locator("#check").screenshot({ path: join(shots, `${kind}-2-check-before.png`) });
 

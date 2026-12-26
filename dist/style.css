@@ -33,6 +33,18 @@ button { cursor: pointer; }
 .top .name { font-weight: 900; font-size: 24px; letter-spacing: -.03em; line-height: 1.1; }
 .top .line { font-weight: 500; line-height: 1.35; }
 .top nav { display: flex; gap: 20px; font-weight: 600; }
+.reports { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font-size: 15px; }
+.reports button { padding: 8px 14px; border: 2px solid; border-radius: 0; font-weight: 700; background: var(--paper); }
+.reports button:hover { color: var(--paper); background: var(--ink); }
+.reports summary { cursor: pointer; }
+.reports details[open] { flex-basis: 100%; max-width: 80ch; }
+#agreement:empty { display: none; }
+#agreement { order: 1; background: var(--paper); border-left: 5px solid var(--ink); flex-basis: 100%; padding: 12px 18px; }
+#agreement strong { font-size: 20px; }
+@media (max-width: 650px) {
+  .reports { font-size: 14px; gap: 7px 12px; }
+  .reports button { width: 100%; }
+}
 .top .proof { grid-column: 1 / -1; font-size: 15px; line-height: 1.4; }
 
 /* the first sheet */

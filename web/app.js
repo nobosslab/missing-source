@@ -1,3 +1,4 @@
+import { compare as compareReports } from "./compare.mjs";
 // Everything that comes from the chain or from a miner is put on the page as text, never as HTML.
 import { AGREES, DIFFERS, LEFT_OUT, FROM_CHAIN, Problem, build, codeAt, compare, compiler, sourceOf } from "./check.js";
 
@@ -297,15 +298,30 @@ function difference({ first, ours, theirs, agree }, built, sources) {
 
 // Start
 
-/** One number from what the live page publishes: how many contracts the network has solved. Without it the sentence is left out. */
-async function solved() {
-  const got = await (await fetch("https://nobosslab.github.io/missing-source-answers/verdicts/one.json", { signal: AbortSignal.timeout(8000) })).json();
-  const n = got.solved;
-  if (!Number.isInteger(n) || n < 0) return;
-  const words = ["", "one contract", "two contracts", "three contracts", "four contracts", "five contracts", "six contracts"];
-  $("solved").textContent = n ? `So far it has solved ${words[n] ?? `${number(n)} contracts`} that nobody could read.` : "So far it has only been paid for contracts that we had solved before it asked.";
-}
-solved().catch(() => {});
+/** A deliberate click reads two timestamped reports. The compiler stays usable if either machine is down. */
+$("compare").addEventListener("click", async () => {
+  const button = $("compare"), status = $("agreement");
+  button.disabled = true;
+  status.textContent = "Reading both reports…";
+  try {
+    const reports = await Promise.all(["one", "two"].map(async (name) => {
+      const file = await fetch($(name).href, { signal: AbortSignal.timeout(10000), cache: "no-store" });
+      if (!file.ok) throw new Error("Report unavailable");
+      return file.json();
+    }));
+    const counts = compareReports(...reports);
+    const { boards, rows, judged, skipped, exact, conflicts, missing } = counts;
+    const when = reports.map((file) => new Date(file.last_round).toISOString().slice(0, 16).replace("T", " "));
+    const title = conflicts ? `Disagreement in ${conflicts} records.` :
+      missing || !boards || !rows ? "Incomplete comparison." : "The two reports agree.";
+    status.replaceChildren(el("strong", {}, title),
+      el("p", {}, `${boards} matching boards and ${rows} matching submissions. Of those, ${judged} were graded, ${exact} were exact matches and ${skipped} went ungraded.`),
+      ...(missing ? [el("p", {}, `${missing} records appear on only one machine. Try again after the next round.`)] : []),
+      el("small", {}, `Reported at ${when.join(" and ")} UTC. These are submissions, not distinct contracts or customers.`));
+  } catch {
+    status.textContent = "Could not compare both files. Open their links below or try again. You can still check a source here.";
+  } finally { button.disabled = false; }
+});
 
 const answer = await fetch("board.json").catch(() => null);
 if (!answer?.ok) { $("go").textContent = "Not loaded"; $("go-note").textContent = "The page did not load completely. Please load it again."; throw new Error("board.json did not load"); }
