@@ -39,6 +39,8 @@ def check(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli.os, "nice", lambda _: 0)
 
     def run(answer: dict, *flags: str) -> str:
+        # Prepare the compiler before calling the offline CLI, even on a fresh machine.
+        kit.compiler(answer["compiler"])
         file = tmp_path / "answer.json"
         file.write_text(json.dumps(answer))
         monkeypatch.setattr(sys, "argv", ["missing", "--data", str(DATA), "check", str(file), "--offline", *flags])
