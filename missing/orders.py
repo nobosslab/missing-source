@@ -1,22 +1,23 @@
 """Buyers. Whoever needs the source of a contract buys the subnet's coin, burns it, and names the
-contract in the same transaction. The money goes to nobody: it lifts the coin that pays the miners.
+contract in the same transaction. Without --wallet it only prints a quote.
 
 Any contract can be named that has no public source and whose code names its Solidity compiler. It is open for 14 days,
-at the state it had when the order was made, and is worth what buyers burned for it. Who orders from himself gets half
-back at most. An order that opens a new contract makes every validator look it up, so it needs LEAST coins."""
+at the state it had when the order was made, and is worth what buyers burned for it. An order is public. Payment is final
+even if nobody answers. An order that opens a new contract makes every validator look it up, so it needs LEAST coins."""
 from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import math
 import os
 import re
+import shlex
 import time
 
 import bittensor as bt
 import httpx
 
+from . import results
 from .board import NothingToSolve, look_up
 from .fees import choose
 from .ledger import FLOOR, points
@@ -88,62 +89,106 @@ def fit(wanted: float, room: float, lower: bool) -> float:
         return wanted
     if not lower:
         raise SystemExit(f"{wanted:g} TAO would move the price by more than {TOLERANCE:.0%} and be refused. Order {room:g} or less, "
-                         "or add --fit. For more, order again: each order makes the coin up to 5% dearer.")
+                         "or add --fit. Check the next price before ordering again.")
     return room
 
 
-async def run(args, program: str) -> None:
+async def run(args, program: str, status: results.Status | None) -> None:
     async with bt.Subtensor(args.network) as chain:
         room = await fits(chain, args.netuid)
         print(f"The pool of subnet {args.netuid} takes {room:g} TAO in one order.")
         if args.tao is None:
+            print("Nothing was bought.")
             return
         tao = fit(args.tao, room, args.fit)
-        alpha = (await chain.prices.quote_stake(args.netuid, tao)).alpha.rao / 1e9
-        print(f"{tao:g} TAO buy and burn {alpha:.2f} coins. Whoever solves it first gets up to {points(alpha):.2f} points for that, "
-              f"{points(alpha) / FLOOR:.2%} of the miners' pay for a week, which is half of what you burn.")
-        contract = args.contract
-        if alpha < LEAST:  # nobody will look up what stands behind a proxy then
-            contract = program
-            print(f"That is less than {LEAST:g} coins. It counts only if {program} is open already.")
-        if args.wallet:
-            result = await place(chain, args.netuid, bt.Wallet(name=args.wallet, path=os.path.expanduser(args.wallet_path)), contract, tao)
-            print("ordered" if result.success else f"refused: {result.message}")
-        else:
-            print("Nothing was bought. Add --wallet NAME to order.")
-
-
-def solved(contract: str) -> bool:
-    """Whether our published verdicts name an exact answer. An order would then buy nothing."""
-    from .audit import PUBLISHED, get  # audit reads orders, so it cannot stand at the top
-
-    try:
-        return any(v["contract"] == contract and v["exact"] and v["score"] == 1 for v in json.loads(get(PUBLISHED, "verdicts/one.json") or "{}")["verdicts"])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        return False
+        if tao < 1e-9:
+            raise SystemExit("the pool cannot take an order of even one rao of TAO")
+        rao = (await chain.prices.quote_stake(args.netuid, tao)).alpha.rao
+        if type(rao) is not int or rao <= 0:
+            raise SystemExit("no positive quote for that much TAO")
+        alpha = rao / 1e9
+        small = alpha < LEAST
+        coins = f"{alpha:.9f}".rstrip("0").rstrip(".") if small else f"{alpha:.2f}"
+        print(f"At this quote {tao:g} TAO would buy and burn {coins} coins.")
+        if status:
+            best = status.best["score"] if status.best else 0
+            extra = points(alpha) * (1 - best)
+            print(f"This adds up to {extra:.2f} points for new work, at most {extra / FLOOR:.3%} of a week's miner weights.")
+        if small:
+            print(f"Less than {LEAST:g} coins counts only if {program} is open already.")
+            if args.wallet and not args.top_up:
+                raise SystemExit("this quote cannot open a contract. Use --top-up only after checking that it is open.")
+        print("Orders are public. Prices and answers can change. There is no refund, even if nobody solves it.")
+        if not args.wallet:
+            invite = bool(status and not status.waiting and (not small or args.top_up))
+            print("Nothing was bought." + (" Add --wallet NAME to order." if invite else ""))
+            return
+        # The price lookup can take time. Recheck the report's age before opening a wallet.
+        if not status or status.waiting:
+            raise SystemExit("status unknown or pending. No order sent.")
+        try:
+            status.check_time()
+        except results.Unavailable as problem:
+            raise SystemExit(f"status unknown. {problem}") from None
+        wallet = bt.Wallet(name=args.wallet, path=os.path.expanduser(args.wallet_path))
+        result = await place(chain, args.netuid, wallet, program if small else args.contract, tao)
+        if not result.success:
+            raise SystemExit(f"refused: {result.message}")
+        print("ordered")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="missing.orders", description=__doc__)
+    parser = argparse.ArgumentParser(prog="missing.orders", description=__doc__, allow_abbrev=False)
     parser.add_argument("contract")
     parser.add_argument("tao", type=float, nargs="?", help="without it: only say what can be ordered")
     parser.add_argument("--netuid", type=int, required=True)
     parser.add_argument("--network", default="test")
+    parser.add_argument("--published", metavar="URL", help="validator's verdicts for this network and subnet")
+    parser.add_argument("--top-up", action="store_true", help="accept a quote below five coins for a contract you checked is open")
     parser.add_argument("--wallet", help="pays for the order; without it nothing is bought")
     parser.add_argument("--wallet-path", default="~/.bittensor/wallets")
     parser.add_argument("--fit", action="store_true", help="order less when the pool cannot take that much")
     args = parser.parse_args()
     if not re.fullmatch(r"0x[0-9a-fA-F]{40}", args.contract):
         raise SystemExit("the contract must be an address")
+    if args.tao is not None and (not math.isfinite(args.tao) or args.tao < 1e-9):
+        raise SystemExit("give a finite TAO amount of at least one rao (0.000000001)")
     try:
         task, _ = look_up(args.contract.lower(), time.time() - FINAL)
     except NothingToSolve as problem:
         raise SystemExit(f"nothing to order: {problem}") from None
-    if solved(task.address):
-        raise SystemExit(f"nothing to order: {task.address} is solved, the source is linked on https://nobosslab.github.io/missing-source-answers/live.html")
-    print(f"{args.contract} can be ordered: {task.size:,} bytes made by solc {task.solc}, no public source"
-          + (f". It is a proxy, the program is {task.address}" if task.address != args.contract.lower() else "."))
-    asyncio.run(run(args, task.address))
+    except (RuntimeError, ValueError, OSError, httpx.HTTPError):
+        raise SystemExit("could not check the contract. No order sent. Try again later.") from None
+    program = task.address.lower()
+    print(f"{args.contract} leads to {task.size:,} bytes made by solc {task.solc}, no public source found"
+          + (f". It is a proxy, the program is {program}" if program != args.contract.lower() else "."))
+    try:
+        status = results.find(program, args.published, args.network, args.netuid, fresh=True)
+    except results.Unavailable as problem:
+        if args.wallet and args.tao is not None:
+            raise SystemExit(f"status unknown. {problem}. No order sent.") from None
+        status = None
+        print(f"Answer status unknown. {problem}. Price only.")
+    if status:
+        print(f"Validator's last round {status.when.isoformat()}")
+        if status.best:
+            read = f"uv run missing read {program} --from-miner"
+            if args.published:
+                read += f" --published {shlex.quote(args.published)} --network {shlex.quote(args.network)} --netuid {args.netuid}"
+            if status.best["score"] == 1:
+                raise SystemExit(f"nothing to order. Already solved. To contact the miner's server, run {read}")
+            print(f"An answer earned {status.best['score']:.1%}. To contact the miner's server, run {read}")
+        if status.waiting:
+            if args.wallet and args.tao is not None:
+                raise SystemExit("answer pending. Wait for the next verdict before ordering.")
+            print("An answer is waiting for a verdict. Price only.")
+    try:
+        asyncio.run(run(args, program, status))
+    except (bt.ChainError, httpx.HTTPError, OSError):
+        # A failed connection may be after the transaction reached the chain.
+        if args.wallet and args.tao is not None:
+            raise SystemExit("chain connection failed. Check whether the order was included before trying again.") from None
+        raise SystemExit("could not read a price. Nothing was bought.") from None
 
 
 if __name__ == "__main__":

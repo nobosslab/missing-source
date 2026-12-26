@@ -1,5 +1,7 @@
 """What a buyer is told before he pays. The chain is pretended; test_chain.py reads the real pool."""
 import asyncio
+import json
+from datetime import datetime, timezone
 from types import SimpleNamespace as Thing
 
 import pytest
@@ -33,7 +35,9 @@ def buy(monkeypatch, capsys):
             raise NothingToSolve("its source is public already")
         return Task(ROUTER, address, 0, 10, 2000, "0.8.25", 0.0), Block(1, 1, "0x")
 
-    for name, thing in dict(look_up=look_up, place=place, solved=lambda contract: False).items():
+    book = dict(last_round=datetime.now(timezone.utc).isoformat(), verdicts=[])
+    monkeypatch.setattr("missing.audit.get", lambda *_: json.dumps(book).encode())
+    for name, thing in dict(look_up=look_up, place=place).items():
         monkeypatch.setattr(orders, name, thing)
     monkeypatch.setattr(orders.bt, "Subtensor", Chain)
     monkeypatch.setattr(orders.bt, "Wallet", lambda **_: None)
@@ -69,7 +73,7 @@ def test_nothing_is_bought_without_a_wallet_or_for_a_contract_that_cannot_be_ope
 
 
 def test_an_order_too_small_to_be_looked_up_names_the_program_itself(buy):
-    said, sent = buy(PROXY, "0.004", "--wallet", "w")
+    said, sent = buy(PROXY, "0.004", "--wallet", "w", "--top-up")
     assert sent == [(ROUTER, 0.004)] and "only if" in said
 
 

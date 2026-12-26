@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 
 from . import kit, reading
-from .build import Rejected, Trouble, build
+from .build import Rejected, Trouble, build, offline
 from .bytecode import listing, live_code, solc_version, split_metadata
 from .chain import code_at
 from .compare import compare
@@ -22,10 +22,12 @@ from .parts import alone
 from .score import COMMON, FREE_ASSEMBLY, INEXACT, Verdict, compare_parts, hidden, judge
 
 
-def _code(address: str, folder: Path) -> bytes:
+def _code(address: str, folder: Path, *, offline: bool = False) -> bytes:
     """Bytecode of a deployed contract rarely changes, so one copy is kept."""
     kept = folder / f"{address.lower()}.hex"
     if not kept.exists():
+        if offline:
+            raise SystemExit(f"offline. No saved code for {address} in {folder}")
         code = code_at(address)
         if not code:
             raise SystemExit(f"{address} holds no code")
@@ -35,7 +37,7 @@ def _code(address: str, folder: Path) -> bytes:
 
 
 def show(args) -> None:
-    code = _code(args.address, args.data)
+    code = _code(args.address, args.data, offline=args.offline)
     if args.listing:
         print(listing(code))
         return
@@ -57,7 +59,7 @@ def show(args) -> None:
 
 def check(args) -> None:
     answer = json.loads(Path(args.answer).read_text())
-    chain = _code(answer["address"], args.data)
+    chain = _code(answer["address"], args.data, offline=args.offline)
     if (version := solc_version(chain)) and version != answer.get("compiler"):
         print(f"the chain's code was made by solc {version}, not by {answer.get('compiler')}: change that first, or it counts nothing")
     try:
@@ -105,21 +107,27 @@ def _earns(args, built, code: bytes, verdict: Verdict) -> None:
 
 def _answer(args) -> tuple[dict, str]:
     """An answer from a file, or for an address the best one that our validator has judged. And its digest."""
-    from .wire import Unreachable, digest, fetch  # slow to load, and only needed here
+    from .wire import digest
 
     if not re.fullmatch(r"0x[0-9a-fA-F]{40}", args.answer):
+        if args.from_miner:
+            raise SystemExit("--from-miner needs a contract address")
         raw = Path(args.answer).read_bytes()
         return json.loads(raw), digest(raw)
+    if args.offline:
+        raise SystemExit("offline. Name a local answer file instead of an address")
+    from . import results
+
     try:
-        reply = httpx.get(f"{args.published}/verdicts/one.json", timeout=40)
-        reply.raise_for_status()
-        judged = [v for v in reply.json()["verdicts"] if v["contract"] == args.answer.lower()]
-        if not judged:
-            raise SystemExit(f"no published answer for {args.answer}; name a file instead")
-        name = max(judged, key=lambda v: v["score"] or 0)["digest"]
-        return json.loads(fetch(args.answers, name)), name
-    except (httpx.HTTPError, Unreachable, KeyError, TypeError, ValueError) as problem:
-        raise SystemExit(f"the published answer could not be fetched: {problem}") from None
+        row = results.find(args.answer, args.published, args.network, args.netuid).best
+        if not row:
+            raise SystemExit(f"no positively scored answer for {args.answer}. Name a file instead")
+        found = results.answer(args.answer, row, None if args.from_miner else args.answers, args.network, args.netuid)
+        if args.from_miner:
+            print(f"Checked the miner's list at promise block {row['block']:,} and the answer digest.", file=sys.stderr)
+        return found, row["digest"]
+    except results.Unavailable as problem:
+        raise SystemExit(f"cannot fetch that answer. {problem}") from None
 
 
 def read(args) -> None:
@@ -127,7 +135,7 @@ def read(args) -> None:
         answer, name = _answer(args)
         if not isinstance(answer, dict) or not re.fullmatch(r"0x[0-9a-fA-F]{40}", str(answer.get("address"))):
             raise Rejected("this is not an answer: it names no address")
-        view = reading.read(answer, _code(answer["address"], args.data), Names(args.data, not args.offline), name, args.seconds)
+        view = reading.read(answer, _code(answer["address"], args.data, offline=args.offline), Names(args.data, not args.offline), name, args.seconds)
     except (Rejected, Trouble, OSError, ValueError, RecursionError) as problem:
         raise SystemExit(f"cannot be shown: {reading.plain(str(problem))}") from None
     if args.html:
@@ -283,8 +291,13 @@ def main() -> None:
     seven.add_argument("--words", action="store_true", help="print the miner's comments too, at the end")
     seven.add_argument("--seconds", type=float, default=reading.PATIENCE, help="how long to try which lines could be left out without changing the program")
     seven.add_argument("--published", default="https://nobosslab.github.io/missing-source-answers", metavar="URL", help="where verdicts lie")
-    seven.add_argument("--answers", default="https://raw.githubusercontent.com/nobosslab/missing-source-answers/main", metavar="URL",
-                       help="where the miners' files lie")
+    seven.add_argument("--network", default="test")
+    seven.add_argument("--netuid", default=763, type=int)
+    files = seven.add_mutually_exclusive_group()
+    files.add_argument("--answers", default="https://raw.githubusercontent.com/nobosslab/missing-source-answers/main",
+                       metavar="URL", help="where to fetch files by digest (default is the team's mirror)")
+    files.add_argument("--from-miner", action="store_true",
+                       help="verify the promise and contact the miner's server directly. It can see your IP and request")
     seven.set_defaults(run=read)
     three = todo.add_parser("name", help="make up a function name that has a wanted id")
     three.add_argument("id")
@@ -312,9 +325,13 @@ def main() -> None:
     six.add_argument("--folder", type=Path, default=Path("data/audit"), help="what was downloaded is kept here")
     six.set_defaults(run=audit)
     for each in (one, two, seven):
-        each.add_argument("--offline", action="store_true", help="use only names and code already fetched")
+        each.add_argument("--offline", action="store_true", help="use a local file, cached code and names, and installed solc only")
     args = parser.parse_args()
-    args.run(args)
+    token = offline.set(getattr(args, "offline", False))
+    try:
+        args.run(args)
+    finally:
+        offline.reset(token)
 
 
 if __name__ == "__main__":

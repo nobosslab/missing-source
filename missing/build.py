@@ -8,9 +8,12 @@ import resource
 import subprocess
 import sys
 import tempfile
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import solcx
+
+offline = ContextVar("offline", default=False)
 
 MAX_SOURCE = 400_000
 MAX_SECONDS = 90
@@ -47,11 +50,13 @@ def compiler(version: str) -> str:
         if os.environ.get("SOLCX_BINARY_PATH"):  # solcx expects the folder to exist already
             os.makedirs(os.environ["SOLCX_BINARY_PATH"], exist_ok=True)
         if version not in {str(v) for v in solcx.get_installed_solc_versions()}:
+            if offline.get():
+                raise Trouble(f"offline. Install solc {version} first")
             if version not in {str(v) for v in solcx.get_installable_solc_versions()}:
                 raise Rejected(f"there is no solc {version} for this machine")
             solcx.install_solc(version)
         return str(solcx.install.get_executable(version))
-    except Rejected:
+    except (Rejected, Trouble):
         raise
     except Exception as problem:
         raise Trouble(f"solc {version} could not be fetched: {problem}") from problem

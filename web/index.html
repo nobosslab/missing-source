@@ -182,11 +182,13 @@
   <article class="sheet notice buyers">
     <i class="tape a"></i>
     <h2>Need to read a contract?</h2>
-    <p class="lead">Name any Solidity contract without public source and burn the subnet’s coin for it. For 14 days whoever writes it back is paid.</p>
-    <p>It need not be on the board. The command first says whether it can be ordered. Buying, burning and naming are one transaction, and the money goes to nobody. An order brings miners at most half of what it cost, so nobody gains by ordering their own contract.</p>
-    <p>What such a source is good for: <a href="https://nobosslab.github.io/missing-source-answers/case-452e253e.html">how 27 ETH left a program nobody could read</a>, one real case on one page.</p>
-    <pre tabindex="0" aria-label="Command to order"><code>uv run python -m missing.orders \
-  0x… 0.03 --netuid 763 --wallet you</code></pre>
+    <p class="lead">First look for a source the miners already found. No wallet needed.</p>
+    <pre tabindex="0" aria-label="Read a source"><code>uv run missing read 0x…</code></pre>
+    <p>For a file outside our mirror, add <code>--from-miner</code>. This checks the promised list and contacts the miner’s server, which sees your request.</p>
+    <p>Need new work? Get a quote for a Solidity contract without public source. Add <code>--wallet NAME</code> to buy and burn test coins. Orders are public. An eligible task stays open for 14 days. No refund if nobody answers.</p>
+    <pre tabindex="0" aria-label="Quote without buying"><code>uv run python -m missing.orders \
+  0x… 0.03 --netuid 763</code></pre>
+    <p><a href="https://nobosslab.github.io/missing-source-answers/case-452e253e.html">Read one case involving 27.349 WETH</a>.</p>
   </article>
   <article class="sheet notice miners">
     <i class="tape b"></i>

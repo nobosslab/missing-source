@@ -5,7 +5,7 @@ a deployed contract and hand in Solidity. The validator compiles it and compares
 byte. Either it is the same program or it is not.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
-**[Film](https://nobosslab.com/missing-source/#film)** (two and a half minutes, plays on the page) ·
+**[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
 **What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges the
@@ -69,6 +69,10 @@ git clone https://github.com/nobosslab/missing-source && cd missing-source
 uv sync
 uv run missing check examples/truebit.json     # exact: YES
 ```
+
+The first check needs Ethereum access and downloads solc 0.6.10 if missing. With that compiler installed,
+`uv run missing --data test/data check examples/truebit.json --offline` uses the saved runtime without a network.
+For `show`, `check` and `read`, `--offline` means cached code and names, installed compilers and local answer files only.
 
 The compiler proves the program, not the words. A miner can write "safe" in a comment, or call a function `checkOwner` that checks
 nothing. So this shows a source without the miner's comments:
@@ -260,17 +264,24 @@ list from us. On December 24, 2026 an empty machine came to its first weights in
 
 ## Buy
 
+Check for a published answer first. Replace `0xCONTRACT` with the program address. The first command uses our mirror.
+The second checks the miner's list at the reported promise block. It contacts the miner's server directly,
+which can see your IP and the file you requested. Both recompile the highest scoring positive answer. Neither needs a wallet.
+
 ```sh
-uv run python -m missing.orders 0xCONTRACT 0.03 --netuid 763 --wallet W
+uv run missing read 0xCONTRACT
+uv run missing read 0xCONTRACT --from-miner
+uv run python -m missing.orders 0xCONTRACT 0.03 --netuid 763
 ```
 
-buys the subnet's coin for 0.03 TAO, burns it and names the contract. Without `--wallet` nothing is bought: it only says whether
-this contract can be ordered, what the order would be worth, and how much the coin's small pool takes at once (0.031 TAO on
-December 24, 2026). An order that opens a contract needs at least 5 coins, about 0.0045 TAO that day.
+The last command quotes a public order on the test network. For a proxy, it prints the program address.
+An order can open a contract without a board for 14 days if its source is unpublished and its code names a supported Solidity compiler.
+Only improvements earn points. Prices and answers can change before the order lands. There is no refund if nobody answers.
 
-Any contract can be ordered that has no public source and whose code names its Solidity compiler, also one that was deployed an
-hour ago and is on no board. It is open for 14 days, and whoever hands in the exact source first is paid. The result is public.
-An order brings miners at most half of what was burned, so nobody gains by ordering from himself.
+Add `--wallet W` to buy and burn the coin and name the contract in one transaction. This needs a recent report
+from the chosen validator. A full score, pending answer or unknown status stops the order.
+The quote must reach five coins even after `--fit`. For a smaller amount use `--top-up` only if you have checked
+the task is already open. See [the order rules](docs/MECHANISM.md#buyers).
 
 ## Test
 

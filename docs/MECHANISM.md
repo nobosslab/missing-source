@@ -122,9 +122,20 @@ size and any price.
 - Every validator has to look such a contract up. So an order that opens one needs 5 coins, and five are looked up at a
   time, the largest orders first.
 
-The command says before anything is bought whether the contract can be opened, whether it is solved already, and how much the
-pool of the coin takes: an order that moves the price by more than 5% is refused as a whole. On December 24, 2026 that
-was 0.031 test TAO. `--fit` lowers the amount to it, and a larger sum needs several orders.
+Check without a wallet first. The command looks up the program behind a proxy. It shows the remaining points
+from this order after the best score so far. The pool limit is an estimate based on 5% price movement.
+On December 24, 2026 that was 0.031 test TAO. `--fit` lowers the amount before checking the five-coin minimum.
+`--top-up` permits a smaller order for a task you have verified is open. It names the implementation directly.
+
+Before opening a wallet, the command requires a report from the last three hours. It stops for an unreadable
+report, a pending answer or a full score. For networks other than testnet 763, supply `--published` with a
+report that names the matching `network` and `netuid`. A recent report might still be incomplete.
+Neither the status nor the price is locked. The burn is public and irreversible, even if the task never opens.
+
+Use `missing read ADDRESS` to try the mirror. With `--from-miner` your computer asks the chain for the miner's
+commitment at the reported block and checks the list, address and file digest. This needs historical state
+and contacts the miner's server. That server can see your IP and request. The reader recompiles the source.
+Use `missing audit` to check scores.
 
 ## What we tried against it
 
