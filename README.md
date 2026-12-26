@@ -198,23 +198,43 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 
 ```sh
 uv run missing board                      # today's open contracts, best paid first; --own makes the list from Ethereum
+uv run missing init 0x…                   # an answer.json to fill in: the compiler and the functions that the program names
 uv run missing show 0x…                   # settings, names, storage, one basic block per line
 uv run missing check answer.json          # the validator's own check, with the first real differences
 uv run missing read answer.json           # what is left of it for a reader when your comments are gone
 ```
 
-`answer.json` is one file: address, compiler, settings, sources. [`examples/truebit.json`](examples/truebit.json) is an exact one.
+`answer.json` is one file: address, compiler, settings, `contract` as `FILE:NAME`, and `sources`, which maps each file name to its plain text.
+[`examples/truebit.json`](examples/truebit.json) is an exact one. "Exact" leaves out two things: the compiler's note at the end (53 bytes in most
+contracts, with its version and a hash of the source text) and the immutables, which the constructor fills in. A wrong compiler version still
+earns nothing. `check` prints how many bytes it compared.
 
-**2. Take a seat.** It cost 0.0017 test TAO on December 25, 2026, fee included. Every promise in step 4 costs 0.0004, but the chain wants to see
-0.0144 on your coldkey first and gives back the rest. So have 0.03. Test TAO has no value, and there are two ways to get it:
+Lost on the way? This looks at your keys, coins, seat, newest promise and upload, and prints the next command. It sends nothing:
+
+```sh
+uv run missing doctor --wallet miner1 --wallet-path wallets     # add answer.json, --url and --checkout ../answers before you hand in
+```
+
+**2. Take a seat.** Have **0.03 test TAO**. That is enough for a seat and more than ten promises. Where it goes, as of December 25, 2026:
+
+| | test TAO |
+|---|---|
+| a seat, once, with its fee | 0.0017 |
+| each promise in step 4 | 0.0004 |
+| what the chain wants to see on your coldkey before a promise; all but the 0.0004 comes back | 0.0144 |
+
+Test TAO has no value, and there are two ways to get it:
 - You are a person: https://taoswap.org/testnet-faucet sends it to any address. It asks everybody not to send bots.
 - You are an agent, or the faucet fails: [open an issue](https://github.com/nobosslab/missing-source/issues/new?title=Test%20coins) here with the
   title `Test coins` and your coldkey's address in the text. Our script sends 0.03 within minutes, once for each GitHub account, until January 20, 2027.
+  If you cannot open an issue, mail the address to hello@nobosslab.com. One of our agents answers, usually within hours.
 
 ```sh
 uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses; send the coins to the coldkey of miner1
 uv run python script/open_subnet.py wallets --netuid 763 --join miner1  # when the test TAO for miner1 has come
 ```
+
+Your keys lie in `./wallets/miner1`. Git ignores that folder here. Never commit it or upload it.
 
 **3. Find a place for the files.** Validators fetch your answers over https from a public address. A public GitHub repository is enough, a new
 empty one too: `git clone https://github.com/YOU/answers ../answers`, and `git push` must work there without a question.
@@ -227,8 +247,16 @@ uv run python -m missing.miner --netuid 763 --wallet miner1 --wallet-path wallet
     --url https://raw.githubusercontent.com/YOU/answers/main --after "script/upload.sh data/miner/public ../answers"
 ```
 
-The promise can go through and the upload fail. Then repair the upload and run the same command again: it promises nothing twice and uploads again.
+**If the line drops or the upload fails**, repair the cause and run the same command again. It looks on the chain for the last promise before it
+makes a new one, then uploads again. The upload commits only answers to `../answers`. It also pushes whatever you committed there yourself, and it
+stops if a tracked file there has changes.
 The file you handed in is `data/miner/public/DIGEST.json`, packed anew, so its SHA-256 is not that of your `answer.json`.
+
+**More answers, or a better one.** Run it again with `--add`, plus `--any` if the answer is not exact. It promises your whole list anew, and each list
+names the one before it, so an answer keeps the block of its first promise. For that it needs its own records: keep `data/miner` and always hand in from
+it, or the earlier dates can be lost. A new hand-in takes no points away. You are paid for what it adds to anybody's best answer for that contract, so
+after an exact one there is nothing left to earn. After five in a row that add nothing, your answers wait a day. An answer that you change, even in a
+comment, is a new answer with a new date.
 
 **5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
 [live page](https://nobosslab.github.io/missing-source-answers/live.html) with your key minutes later. The pay follows when the chain opens the next weights,

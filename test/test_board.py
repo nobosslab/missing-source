@@ -1,5 +1,7 @@
 """The board on a small invented chain, offline."""
 import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
@@ -312,3 +314,23 @@ def test_planting_a_contract_takes_hundreds_of_calls_all_through_the_two_weeks()
     assert 0.4 < chance(900, span) < 0.6  # an even chance on a given day
     assert chance(300, span) < 0.12
     assert chance(900, 300) < 0.02  # the same calls in one hour
+
+
+def test_a_single_node_that_fails_is_never_missing_for_the_other_threads(monkeypatch):
+    """Whoever brings one node of their own has a list of one. Turning it must not leave it empty, not even for a moment."""
+    before, turn = sys.getswitchinterval(), iter(range(10**9))
+
+    def post(client, url, body, timeout):
+        if next(turn) % 3:
+            raise httpx.ConnectError("busy")
+        return [dict(id=row["id"], result="0x1") for row in body]
+    monkeypatch.setattr(B.chain, "post", post)
+    monkeypatch.setattr(B.time, "sleep", lambda seconds: None)
+    sys.setswitchinterval(1e-6)
+    try:
+        with ThreadPoolExecutor(16) as pool:
+            reader = B.Reader("https://my-own-node.example", pool)
+            nodes = ["https://my-own-node.example"]
+            assert len(reader._all(nodes, [("eth_chainId", ["x"])] * 6000, 1)) == 6000
+    finally:
+        sys.setswitchinterval(before)

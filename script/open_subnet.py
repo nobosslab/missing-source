@@ -35,9 +35,14 @@ async def main(args) -> None:
     wallets = {name: wallet(args.wallets, name) for name in {*NAMES, *([args.join] if args.join else [])}}
     state = args.wallets / f"{args.network.split('//')[-1].replace(':', '-')}.json"
     netuid = args.netuid or (json.loads(state.read_text())["netuid"] if state.exists() else None)
+    print(f"keys lie in {args.wallets.resolve()}, one folder for each name. Never commit or upload them.")
     async with bt.Subtensor(args.network) as chain:
         async def do(intent, who) -> bool:
-            result = await chain.execute(intent, who)
+            try:
+                result = await chain.execute(intent, who)
+            except Exception as problem:
+                raise SystemExit(f"{type(intent).__name__}: no answer from the chain ({str(problem)[:200] or type(problem).__name__}). "
+                                 "It may have arrived or not. Run the same command again: it looks on the chain first.") from None
             print(f"{type(intent).__name__}: {'ok' if result.success else result.message}")
             return result.success
 

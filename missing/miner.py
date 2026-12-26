@@ -19,12 +19,25 @@ from . import wire
 from .board import Board
 from .chain import code_at
 from .score import judge
+from .start import load
+
+
+UNKNOWN = "The promise may have arrived or not, and nothing is published yet. Run the same command again: it looks for it on the chain before it promises anything."
+PATIENCE = 90  # seconds after which a promise that was sent and is not on the chain counts as lost
+
+
+class Unknown(RuntimeError):
+    """The line dropped, and only the chain can say whether the promise is there."""
+
+
+class Refused(RuntimeError):
+    """The chain said no, so nothing is there."""
 
 
 class Miner:
     def __init__(self, netuid: int, network: str, wallet, folder: Path, base: str, *, say=print):
         self.netuid, self.network, self.wallet, self.folder, self.base, self.say = netuid, network, wallet, Path(folder), base, say
-        self.answers, self.public = self.folder / "answers", self.folder / "public"
+        self.answers, self.public, self.pending = self.folder / "answers", self.folder / "public", self.folder / "pending.json"
         for place in (self.answers, self.public):
             place.mkdir(parents=True, exist_ok=True)
 
@@ -36,6 +49,9 @@ class Miner:
         """Run the solver and keep its answer if it is exact. The check is the validator's own."""
         work = self.folder / "work" / address.lower()
         work.mkdir(parents=True, exist_ok=True)
+        file = work / "answer.json"
+        if file.exists():  # from an earlier try: a solver that fails now must not look as if it had answered
+            file.replace(work / "answer.before.json")
         words = shlex.split(command)
         if words and "/" in words[0]:  # it starts in another folder, so a path is taken from the one we are in
             words[0] = str(Path(words[0]).expanduser().resolve())
@@ -43,8 +59,13 @@ class Miner:
             subprocess.run([*words, address], cwd=work, timeout=minutes * 60, check=False)
         except subprocess.TimeoutExpired:
             self.say(f"{address[:10]}: no answer in {minutes:g} minutes")
-        file = work / "answer.json"
-        return file.exists() and self.keep(json.loads(file.read_text()))
+        if not file.exists():
+            return False
+        answer = json.loads(file.read_text())
+        if str(answer.get("address")).lower() != address.lower():
+            self.say(f"{address[:10]}: the solver left an answer for another contract, not kept")
+            return False
+        return self.keep(answer)
 
     def keep(self, answer: dict, *, exact_only: bool = True) -> bool:
         verdict = judge(answer, code_at(answer["address"]))
@@ -60,26 +81,62 @@ class Miner:
     def _listed(self) -> list[dict]:
         return [json.loads(file.read_text()) for file in sorted(self.answers.glob("*.json"))]
 
+    def _before(self) -> dict:
+        """Block and digest of the promise before this one."""
+        last = self.folder / "last.json"
+        return json.loads(last.read_text()) if last.exists() else {"block": 0, "digest": None, "answers": 0}
+
     async def hand_in(self, chain) -> str | None:
         """First the digest, and the files only when its block is final."""
-        answers = self._listed()
-        last = self.folder / "last.json"  # block and digest of the previous promise
-        before = json.loads(last.read_text()) if last.exists() else {"block": 0, "digest": None, "answers": 0}
+        found = await self.recover(chain)
+        answers, before = self._listed(), self._before()
         if len(answers) <= before["answers"]:
-            return None
+            return found
         listing = wire.make_list(self.hotkey, answers, (before["block"], before["digest"]) if before["block"] else None)
         note = wire.Note(wire.digest(listing), self.base)
-        result = await chain.execute(bt.SetChannelCommitment(netuid=self.netuid, data=note.text(), **wire.CHANNEL), self.wallet)
+        self.pending.write_bytes(listing)  # before anything is sent: if the line drops now, the next run knows what to look for
+        try:
+            result = await chain.execute(bt.SetChannelCommitment(netuid=self.netuid, data=note.text(), **wire.CHANNEL), self.wallet)
+        except Exception as problem:
+            raise Unknown(f"no answer from the chain ({str(problem)[:200] or type(problem).__name__}). {UNKNOWN}") from problem
         if not result.success:
-            raise RuntimeError(f"the commitment was refused: {result.message}")
-        promised = int(result.extrinsic_id.split("-")[0])
+            if (result.data or {}).get("submission_outcome_unknown"):
+                raise Unknown(f"{result.message}. {UNKNOWN}")
+            self.pending.unlink()
+            raise Refused(f"not promised, the chain refused: {result.message}. Nothing is on the chain and nothing is published, so it is safe to try again")
+        return await self._publish(chain, listing, int(result.extrinsic_id.split("-")[0]))
+
+    async def recover(self, chain) -> str | None:
+        """A run before this one may have lost the line after it had sent a promise. Then the chain knows."""
+        if not self.pending.exists():
+            return None
+        listing, sent = self.pending.read_bytes(), self.pending.stat().st_mtime
+        while True:
+            final = await chain.finalized_block()  # what stands in a later block may still go away, and files must not come before the promise
+            commit = await chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=self.hotkey, block=final, **wire.CHANNEL)
+            note = wire.Note.parse(commit.data) if commit else None
+            if note and note.digest == wire.digest(listing):
+                self.say(f"the promise of the last run had arrived, in block {commit.block}")
+                return await self._publish(chain, listing, commit.block)
+            if not 0 <= time.time() - sent < PATIENCE:
+                break
+            await asyncio.sleep(6)  # it may still be on its way into a block
+        self.say("the promise of the last run is not on the chain, so it is made again")
+        self.pending.unlink()
+        return None
+
+    async def _publish(self, chain, listing: bytes, promised: int) -> str:
         while await chain.finalized_block() < promised:
             await asyncio.sleep(1)
-        for raw in [*map(wire.pack, answers), listing]:
-            (self.public / f"{wire.digest(raw)}.json").write_bytes(raw)
-        last.write_text(json.dumps({"block": promised, "digest": note.digest, "answers": len(answers)}))
-        self.say(f"block {promised}: promised {len(answers)} answers as {note.digest[:12]}, now published")
-        return note.digest
+        rows, name = json.loads(listing)["answers"], wire.digest(listing)
+        packed = {wire.digest(raw): raw for raw in map(wire.pack, self._listed())}
+        for row in rows:
+            (self.public / f"{row['sha256']}.json").write_bytes(packed[row["sha256"]])
+        (self.public / f"{name}.json").write_bytes(listing)
+        (self.folder / "last.json").write_text(json.dumps({"block": promised, "digest": name, "answers": len(rows)}))
+        self.pending.unlink(missing_ok=True)
+        self.say(f"block {promised}: promised {len(rows)} answers as {name[:12]}, now published")
+        return name
 
 
 def main() -> None:
@@ -111,7 +168,7 @@ def main() -> None:
                     subprocess.run(shlex.split(args.after), check=True)
 
             for file in args.add:
-                miner.keep(json.loads(file.read_text()), exact_only=not args.any)
+                miner.keep(load(file), exact_only=not args.any)
             await out()
             if args.solver and args.board:
                 done = {a["address"].lower() for a in miner._listed()}
@@ -120,7 +177,10 @@ def main() -> None:
                     if await asyncio.to_thread(miner.solve, task.address, args.solver, args.minutes):
                         await out()  # at once: the first to promise is the one who is paid
 
-    asyncio.run(run())
+    try:
+        asyncio.run(run())
+    except (Unknown, Refused) as problem:
+        raise SystemExit(f"{time.strftime('%H:%M:%S', time.gmtime())} {problem}") from None
 
 
 if __name__ == "__main__":

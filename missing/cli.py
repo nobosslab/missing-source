@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from . import kit, reading
+from . import kit, reading, start
 from .build import Rejected, Trouble, build, offline
 from .bytecode import listing, live_code, solc_version, split_metadata
 from .chain import code_at
@@ -57,8 +57,35 @@ def show(args) -> None:
         print(kit.compact(program, names, args.function))
 
 
+def init(args) -> None:
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", args.address):
+        raise SystemExit("a contract's address is 0x and 40 characters")
+    if args.out.exists():
+        raise SystemExit(f"{args.out} is there already. Name another file with --out")
+    code = _code(args.address, args.data, offline=args.offline)
+    if target := kit.fixed_target(code):
+        raise SystemExit(f"{args.address} only passes every call on to {target}. Start with that one")
+    args.out.write_text(json.dumps(start.scaffold(args.address, code, Names(args.data, not args.offline)), indent=1) + "\n")
+    print(f"{args.out}: the shape of an answer, with the compiler and the functions that the program itself names. The contract is still empty.")
+    print("\n".join(kit.settings_hints(kit.Program(code))))
+    if not solc_version(code):
+        print('The code names no compiler, so "compiler" is empty: find the version first. An answer counts only with the right one.')
+    print(f"next: uv run missing show {args.address}, then write, then uv run missing check {args.out}")
+
+
+def _excluded(built, chain: bytes) -> str:
+    """What the comparison leaves out, in bytes, so that a near miss can be told from the note at the end."""
+    program, holes = split_metadata(chain)[0], sum(length for places in built.holes.values() for _, length in places)
+    out = f"compared {len(program) - holes:,} of the {len(chain):,} bytes on the chain"
+    if len(chain) > len(program):
+        out += f"; left out: {len(chain) - len(program)} at the end, the compiler's note with a hash of the source text"
+    if holes:
+        out += f"{',' if len(chain) > len(program) else '; left out:'} {holes} that the constructor fills in (immutables)"
+    return out
+
+
 def check(args) -> None:
-    answer = json.loads(Path(args.answer).read_text())
+    answer = start.load(args.answer)
     chain = _code(answer["address"], args.data, offline=args.offline)
     if (version := solc_version(chain)) and version != answer.get("compiler"):
         print(f"the chain's code was made by solc {version}, not by {answer.get('compiler')}: change that first, or it counts nothing")
@@ -69,6 +96,7 @@ def check(args) -> None:
     match = compare(built, chain)
     ours, theirs = split_metadata(built.code)[0], split_metadata(chain)[0]
     print(f"exact: {'YES' if match.exact else 'no'}   yours {len(ours)} bytes, chain {len(theirs)} bytes")
+    print(_excluded(built, chain))
     if match.immutables:
         print("immutables:", json.dumps(match.immutables))
     if match.exact:
@@ -268,6 +296,10 @@ def audit(args) -> None:
     run(args)
 
 
+def doctor(args) -> None:
+    start.doctor(args)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="missing", description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/code"))
@@ -324,7 +356,22 @@ def main() -> None:
                      help="where our verdicts and boards lie; a folder with a copy works too")
     six.add_argument("--folder", type=Path, default=Path("data/audit"), help="what was downloaded is kept here")
     six.set_defaults(run=audit)
-    for each in (one, two, seven):
+    eight = todo.add_parser("init", help="write an answer.json to fill in: compiler, settings and functions as the program names them")
+    eight.add_argument("address")
+    eight.add_argument("--out", type=Path, default=Path("answer.json"))
+    eight.set_defaults(run=init)
+    nine = todo.add_parser("doctor", help="before a hand-in: keys, coins, seat, newest promise, upload, and the next command. Sends nothing")
+    nine.add_argument("answer", nargs="?", help="also look at the shape of this answer")
+    nine.add_argument("--wallet", default="miner1")
+    nine.add_argument("--hotkey", default="default")
+    nine.add_argument("--wallet-path", type=Path, default=Path("wallets"))
+    nine.add_argument("--miner", type=Path, default=Path("data/miner"), help="the miner program's --data folder")
+    nine.add_argument("--url", help="the miner program's --url: is your newest list there?")
+    nine.add_argument("--checkout", type=Path, help="the folder your answers are pushed from: would a push work?")
+    nine.add_argument("--network", default="test")
+    nine.add_argument("--netuid", default=763, type=int)
+    nine.set_defaults(run=doctor)
+    for each in (one, two, seven, eight):
         each.add_argument("--offline", action="store_true", help="use a local file, cached code and names, and installed solc only")
     args = parser.parse_args()
     token = offline.set(getattr(args, "offline", False))

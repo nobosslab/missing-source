@@ -190,7 +190,7 @@ class Reader:
                 why = f"{url}: {problem!r}"
             with self.lock:
                 if nodes[0] == url:  # the next one takes over, for the other threads too
-                    nodes.append(nodes.pop(0))
+                    nodes[:] = nodes[1:] + nodes[:1]  # in one step: a list of one must never look empty to them
             time.sleep(pause)
             pause = min(pause * 1.5, 8)
         raise RuntimeError(f"no Ethereum node answered: {why}")
@@ -250,7 +250,7 @@ class Reader:
             if late >= 0:
                 break
             self.told.pop(("eth_getBlockByNumber", "finalized"), None)
-            self.block_nodes.append(self.block_nodes.pop(0))
+            self.block_nodes[:] = self.block_nodes[1:] + self.block_nodes[:1]
         else:
             raise RuntimeError("the first block of this day is not final yet, try again in 20 minutes")
         low, seen = max(0, high - late // 12 - 1), {}  # blocks are at least 12 seconds apart
