@@ -8,6 +8,9 @@ byte. Either it is the same program or it is not.
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
+**Film correction at 0:52.** Two rules changed on December 26. Partial answers now earn only for functions
+that match once compiled. New board prices are also capped at half the estimated base fees.
+
 **What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges the
 answers that come in for them, sets the pay on chain and burns what nobody earned.
 **[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the contracts it has solved, every answer, what
@@ -207,9 +210,10 @@ uv run missing read answer.json           # what is left of it for a reader when
 ```
 
 `answer.json` is one file: address, compiler, settings, `contract` as `FILE:NAME`, and `sources`, which maps each file name to its plain text.
-[`examples/truebit.json`](examples/truebit.json) is an exact one. "Exact" leaves out two things: the compiler's note at the end (53 bytes in most
-contracts, with its version and a hash of the source text) and the immutables, which the constructor fills in. A wrong compiler version still
-earns nothing. `check` prints how many bytes it compared.
+[`examples/truebit.json`](examples/truebit.json) is an exact one. “Exact” excludes the compiler note at the end (often 53 bytes),
+source hashes inside contracts this one creates and immutable values set by the constructor. A wrong compiler version still
+earns nothing. **Correction, Dec 26.** Earlier versions of `check` excluded embedded hashes from matching but counted those
+bytes as compared. The command now excludes them from both.
 
 Lost on the way? This looks at your keys, coins, seat, newest promise and upload, and prints the next command. It sends nothing:
 
@@ -250,14 +254,17 @@ uv run python -m missing.miner --netuid 763 --wallet miner1 --wallet-path wallet
 ```
 
 **If the line drops or the upload fails**, repair the cause and run the same command again. It looks on the chain for the last promise before it
-makes a new one, then uploads again. The upload commits only answers to `../answers`. It also pushes whatever you committed there yourself, and it
-stops if a tracked file there has changes.
+makes a new one, then uploads again. **Correction, Dec 26.** Our old upload script could publish unrelated JSON from the input folder
+and earlier local commits. Review what you have already published. Use a dedicated checkout with no staged files,
+tracked edits or local commits waiting to be pushed. The script now follows the miner’s `last.json` through the finalized
+answer lists and publishes only those lists and their answers after checking their digests. Keep the lists and their files together.
+Everything inside an answer you hand in becomes public.
 The file you handed in is `data/miner/public/DIGEST.json`, packed anew, so its SHA-256 is not that of your `answer.json`.
 
 **More answers, or a better one.** Run it again with `--add`, plus `--any` if the answer is not exact. It promises your whole list anew, and each list
 names the one before it, so an answer keeps the block of its first promise. For that it needs its own records: keep `data/miner` and always hand in from
-it, or the earlier dates can be lost. A new hand-in takes no points away. You are paid for what it adds to anybody's best answer for that contract, so
-after an exact one there is nothing left to earn. After five in a row that add nothing, your answers wait a day. An answer that you change, even in a
+it, or the earlier dates can be lost. A new hand-in takes no points away. You earn the improvement over the best score for that contract.
+Even an exact match can lose points for functions hidden in assembly. Once the score reaches 1 there is nothing left to earn. After five in a row that add nothing, your answers wait a day. An answer that you change, even in a
 comment, is a new answer with a new date.
 
 **5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
@@ -298,9 +305,10 @@ list from us. On December 24, 2026 an empty machine came to its first weights in
 
 ### Testnet orders
 
-Check for a published answer first. Replace `0xCONTRACT` with the program address. The first command uses our mirror.
-The second checks the miner's list at the reported promise block. It contacts the miner's server directly,
-which can see your IP and the file you requested. Both recompile the highest scoring positive answer. Neither needs a wallet.
+Check for a published answer first. Replace `0xCONTRACT` with the program address. Both commands look for the highest scoring positive answer and recompile it if they can retrieve it.
+Our mirror has only some files, so the first command can stop even when an answer exists.
+The second checks the miner’s list at the reported promise block and contacts the miner’s server.
+That server can see your IP address and the requested file. Neither command needs a wallet.
 
 ```sh
 uv run missing read 0xCONTRACT

@@ -65,6 +65,12 @@ def test_check_says_what_it_leaves_out():
     assert said == "compared 8,668 of the 8,721 bytes on the chain; left out: 53 at the end, the compiler's note with a hash of the source text"
     assert "compared 8,604 of" in (said := cli._excluded(Thing(holes={"a": [(1, 32), (90, 32)]}), chain)) and said.endswith("64 that the constructor fills in (immutables)")
 
+    # A nested contract has its own source hash. The enclosing note is still removed in full.
+    nested = chain + chain[-53:]
+    assert "compared 8,689 of the 8,774" in (said := cli._excluded(Thing(holes={}), nested))
+    assert "32 in embedded source hashes" in said
+    assert "compared 8,689" in cli._excluded(Thing(holes={"a": [(len(chain) - 43, 32)]}), nested)
+
 
 class Chain:
     """Takes a promise, or loses the line before or after it."""

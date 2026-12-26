@@ -16,7 +16,7 @@ from . import kit, reading, start
 from .build import Rejected, Trouble, build, offline
 from .bytecode import listing, live_code, solc_version, split_metadata
 from .chain import code_at
-from .compare import compare
+from .compare import compare, inner_hash_bytes
 from .names import Names, canonical, function_id, invent, spell
 from .parts import alone
 from .score import COMMON, FREE_ASSEMBLY, INEXACT, Verdict, compare_parts, hidden, judge
@@ -75,12 +75,17 @@ def init(args) -> None:
 
 def _excluded(built, chain: bytes) -> str:
     """What the comparison leaves out, in bytes, so that a near miss can be told from the note at the end."""
-    program, holes = split_metadata(chain)[0], sum(length for places in built.holes.values() for _, length in places)
-    out = f"compared {len(program) - holes:,} of the {len(chain):,} bytes on the chain"
+    program = split_metadata(chain)[0]
+    filled = {i for places in built.holes.values() for start, length in places
+              for i in range(start, min(start + length, len(program))) if i >= 0}
+    holes, hashes = len(filled), len(inner_hash_bytes(program) - filled)
+    out = f"compared {len(program) - holes - hashes:,} of the {len(chain):,} bytes on the chain"
     if len(chain) > len(program):
         out += f"; left out: {len(chain) - len(program)} at the end, the compiler's note with a hash of the source text"
+    if hashes:
+        out += f"{',' if len(chain) > len(program) else '; left out:'} {hashes} in embedded source hashes"
     if holes:
-        out += f"{',' if len(chain) > len(program) else '; left out:'} {holes} that the constructor fills in (immutables)"
+        out += f"{',' if hashes or len(chain) > len(program) else '; left out:'} {holes} that the constructor fills in (immutables)"
     return out
 
 

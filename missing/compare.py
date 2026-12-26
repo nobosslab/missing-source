@@ -12,6 +12,11 @@ from .bytecode import ops, split_metadata
 _INNER = re.compile(rb"(\xa2dipfsX\x22\x12\x20|\xa2ebzzr1X\x20|\xa1ebzzr0X\x20|\xa2ebzzr0X\x20)(.{32})(?=dsolcC|\x00\x29)", re.S)
 
 
+def inner_hash_bytes(code: bytes) -> set[int]:
+    """Offsets masked by without_hashes inside the runtime program."""
+    return {i for m in _INNER.finditer(code) for i in range(*m.span(2))}
+
+
 def without_hashes(code: bytes) -> bytes:
     return _INNER.sub(lambda found: found[1] + bytes(32), code)
 
