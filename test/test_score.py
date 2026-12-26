@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -147,12 +148,16 @@ def not_exact():
     return answer | {"settings": answer["settings"] | {"optimizer": {"enabled": True, "runs": 1}}}, code
 
 
-def test_a_check_that_takes_too_long_is_stopped_with_all_it_started(tmp_path):
+def test_a_check_that_takes_too_long_is_stopped_with_all_it_started(tmp_path, monkeypatch):
+    """Everything that is not in the saved state is asked at a node that takes the call and never answers, so no machine is fast enough to finish."""
+    silent = socket.create_server(("127.0.0.1", 0))
+    monkeypatch.setenv("ETH_RPC", f"http://127.0.0.1:{silent.getsockname()[1]}")
     answer, code = not_exact()
     block, state = json.loads((HERE / "data" / "klik-block.json").read_text()), tmp_path / "stopped.json"
     state.write_text((HERE / "data" / "klik-state.json").read_text())
     with pytest.raises(Trouble, match="not finished after 4 seconds"):
-        judge_apart(answer, code, 4, at=answer["address"], block=block, seed="", calls=[], state=state, offline=True)
+        judge_apart(answer, code, 4, at=answer["address"], block=block, seed="", calls=[], state=state)
+    silent.close()
     end = time.monotonic() + 10
     while (left := subprocess.run(["pgrep", "-f", str(state)], capture_output=True, text=True).stdout) and time.monotonic() < end:
         time.sleep(0.5)

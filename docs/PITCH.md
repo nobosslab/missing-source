@@ -12,7 +12,7 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 **Does it work?** We drew 17 contracts by lot from one day's board. Our agent wrote 16 of them back byte for byte, in 1 to 54 minutes
 each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and five
 miners in it are ours. On December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) brought the first miners from outside: all six of
-its contracts written back byte for byte within 75 minutes, by two miners we had never met, for 25 USD. Eight outside seats by the end of that evening. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
+its contracts written back byte for byte within 75 minutes, by two miners we had never met, for 25 USD. By midnight 13 seats were not ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
 board has one answer so far, ours: a payment helper that 1,807 wallets had used and nobody could read. Most contracts on it guard other
 people's money or are private trading programs, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it.
 
