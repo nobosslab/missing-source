@@ -32,7 +32,7 @@ def wish(contract: str) -> str:
     return f"ms1:want:{contract.lower()}"
 
 
-async def read(chain, netuid: int, first: int, last: int):
+async def read(chain, netuid: int, first: int, last: int, *, discarded: set[int] | None = None):
     """Every burn on this subnet in these blocks that names a contract. The wish is looked for in the plain
     bytes of the block, which every node keeps; the amount is then read from that block's events."""
     for start in range(first, last + 1, 20):
@@ -46,7 +46,10 @@ async def read(chain, netuid: int, first: int, last: int):
             except bt.ChainError as problem:  # the SDK has asked its archive nodes too
                 if "discarded" not in str(problem).lower():
                     raise  # the node has a bad moment; whoever skipped an order now would pay less than the others
-                print(f"block {number}: an order is too old to be read ({str(problem)[:60]})")
+                if discarded is not None:
+                    discarded.add(number)
+                else:
+                    print(f"block {number}: an order is too old to be read ({str(problem)[:60]})")
                 continue
             for event in events:
                 if event["event_id"] == "AddStakeBurn" and event["attributes"]["netuid"] == netuid \

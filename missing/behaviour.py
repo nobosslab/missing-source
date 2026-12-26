@@ -4,10 +4,7 @@ with the same calls.
 ONLY FOR ANSWERS PROMISED BEFORE DECEMBER 26, 2026, 00:00 UTC (score.PARTS_SINCE). Later ones are paid by equal code
 (parts.py), which runs nothing. This check paid a source that carries the bytecode as data and runs it, so behaving the
 same is not proof that anybody has read anything. It stays so that `missing audit --slow` can repeat the two verdicts it
-gave. FROM JANUARY 8, 2027, 00:00 UTC ON THIS FILE CAN BE DELETED: then the last board before that day has closed (that of
-December 25, open for validator.OPEN_DAYS days), and so have the orders. With it go `judge_apart`, `main` and `_by_behaviour`
-in score.py, the long checks in validator.py, `--slow` for answers in audit.py, Node in state.py, the slow tests and the
-dependency pyrevm."""
+gave. Closing the old boards does not remove that history."""
 from __future__ import annotations
 
 import io

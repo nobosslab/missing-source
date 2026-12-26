@@ -303,8 +303,8 @@ def main() -> None:
     four.add_argument("--own", action="store_true", help="make it from Ethereum instead of taking the one our validator published (about four minutes)")
     four.add_argument("--out", type=Path, default=Path("board.json"))
     four.set_defaults(run=board)
-    six = todo.add_parser("audit", help="judge again what the subnet has judged and compare, without a key (about a minute)")
-    six.add_argument("--slow", action="store_true", help="also what takes long: inexact answers from before December 26, 2026, the boards, every order")
+    six = todo.add_parser("audit", help="check published verdicts and weights at one final testnet block, without a key")
+    six.add_argument("--slow", action="store_true", help="also repeat old partial checks and pricing boards, and search recent blocks for omitted orders")
     six.add_argument("--netuid", type=int, default=763)
     six.add_argument("--network", default="test")
     six.add_argument("--published", default="https://nobosslab.github.io/missing-source-answers", metavar="URL",

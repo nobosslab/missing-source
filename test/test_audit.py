@@ -27,7 +27,8 @@ def site(world, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr("missing.validator.code_with", lambda true, address, block, sure, say: bytes.fromhex((world.books / "code" / f"{address}.hex").read_text()))
     plain = chain.metagraph
 
-    async def metagraph(netuid):
+    async def metagraph(netuid, *, block=None):
+        assert block is None or block == chain.now
         graph = await plain(netuid)
         for seat in graph.neurons:
             seat.last_update = state.last
@@ -72,7 +73,7 @@ def test_what_is_right_is_repeated(world, site):  # noqa: F811
     site.publish()
     good, text = site.audit()
     assert good and "5 same" not in text and "4 same, 0 differ, 0 not repeated" in text  # three answers and the weights
-    assert "exact, 30.00 points" in text and "not judged, solved before" in text and "seat 1 6.00%, seat 2 3.00%, burned 91.00%" in text
+    assert "exact, 30.00 points" in text and "not judged, solved before" in text and "seat 1 6.00%, seat 2 3.00%, owner seat 91.00%" in text
 
 
 @pytest.mark.parametrize("name, value", [("points", 31.0), ("score", 0.4)])

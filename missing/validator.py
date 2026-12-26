@@ -5,8 +5,8 @@ next, and all who were never paid share NEWCOMERS seconds of a round.
 
 ONLY FOR ANSWERS PROMISED BEFORE DECEMBER 26, 2026 (score.PARTS_SINCE) there is a second part, the long check, where such an
 answer is neither exact nor useless: both programs are run, which takes minutes. It has the time between two rounds, one
-answer after the other, in a process that is stopped after LONGEST seconds. From January 8, 2027 on no contract is open any
-more for which such an answer counts, and all that says "long" here can be deleted, together with behaviour.py.
+answer after the other, in a process that is stopped after LONGEST seconds. Historical audits still need that rule
+after the boards and orders on which it was used have closed.
 
 The answers for one contract stand in a line, the oldest promise first, and are settled in that order, whichever was
 checked first. An answer that waits for its long check keeps its place. An exact one behind it does not wait for its money:
@@ -67,8 +67,8 @@ class NoBoard(Exception):
 class Books:
     """What this validator remembers."""
 
-    def __init__(self, folder: Path):
-        self.file = folder / "books.json"
+    def __init__(self, folder: Path | None):
+        self.file = folder / "books.json" if folder is not None else None
         self.ledger = Ledger()
         self.entries: dict[str, Entry] = {}
         self.notes: dict[str, list[str]] = {}  # hotkey -> [digest of its list, where its files are]
@@ -81,7 +81,7 @@ class Books:
         self.orders: list[dict] = []
         self.read_to = 0  # last block searched for orders
         self.behind: list[int] | None = None  # first and last of the older blocks not searched yet, see read_orders
-        if self.file.exists():
+        if self.file is not None and self.file.exists():
             kept = json.loads(self.file.read_text())
             self.ledger = Ledger(kept["worth"], kept["best"], [Payment(**p) for p in kept["payments"]], set(kept["settled"]))
             self.entries = {e["digest"] + e["hotkey"]: Entry(**e) for e in kept["entries"]}
@@ -89,6 +89,8 @@ class Books:
                 setattr(self, name, kept.get(name, getattr(self, name)))
 
     def save(self) -> None:
+        if self.file is None:  # an audit starts empty and never changes a validator's ledger
+            return
         self.file.parent.mkdir(parents=True, exist_ok=True)
         part = self.file.with_suffix(".part")
         part.write_text(json.dumps({
@@ -102,9 +104,10 @@ class Books:
 
 class Validator:
     def __init__(self, netuid: int, network: str, wallet, folder: Path, *, local: bool = False, board: Board | None = None,
-                 offline_state: bool = False, orders_from: str = "", say=print):
+                 offline_state: bool = False, orders_from: str = "", say=print, keep_books: bool = True):
         self.netuid, self.network, self.wallet, self.folder, self.local = netuid, network, wallet, Path(folder), local
-        self.books, self.fixed_board, self.offline_state, self.say = Books(self.folder), board, offline_state, say
+        self.books = Books(self.folder if keep_books else None)
+        self.fixed_board, self.offline_state, self.say = board, offline_state, say
         self.tasks: dict[str, tuple[Task, Block, int]] = {}  # what is open, at which state, and the order that opened it (its block)
         self.walks: dict[str, asyncio.Task] = {}  # hotkey -> its lists, being read
         self.readers = ThreadPoolExecutor(8)  # for the lists only, so that slow servers do not take the threads of the looks
@@ -271,6 +274,13 @@ class Validator:
         self.books.behind = None
         self.say("all blocks are searched for orders")
 
+    def unlisted_orders(self) -> list[dict]:
+        return [o for o in self.fresh_orders() if o["contract"] not in self.tasks]
+
+    def pending_orders(self) -> list[dict]:
+        return [o for o in self.unlisted_orders() if "opens" not in o and o["alpha"] >= orders.LEAST
+                and "time" in o and o.get("again", 0) <= self.now]
+
     async def look_up(self) -> None:
         """Contracts that buyers named and that are on no board. A slow service holds up nobody else."""
         def ask(wanted: list[dict]) -> list[tuple[dict, dict]]:
@@ -290,8 +300,7 @@ class Validator:
 
         now = self.now
         if not self.asking:
-            wanted = [o for o in self.fresh_orders() if "opens" not in o and o["alpha"] >= orders.LEAST and "time" in o
-                      and o["contract"] not in self.tasks and o.get("again", 0) <= now]
+            wanted = self.pending_orders()
             if not wanted:
                 return
             self.asking = asyncio.create_task(asyncio.to_thread(ask, sorted(wanted, key=lambda o: -o["alpha"])[:OPENINGS]))
@@ -555,12 +564,12 @@ class Validator:
                     self.decide(entry, seed, began, task.result())
                 self.settle(self.now)
 
-    async def round(self, chain) -> dict[int, float]:
+    async def round(self, chain, *, snapshot=None) -> dict[int, float]:
         """One pass: everything but the long checks. Reads only finalised blocks, so two validators see the same history."""
-        self.now = now = await chain.finalized_block()
+        self.now = now = snapshot[0] if snapshot else await chain.finalized_block()
         if self.books.spent_on != now // DAY:
             self.books.spent, self.books.spent_on = {}, now // DAY
-        graph = await chain.subnets.metagraph(self.netuid)
+        graph = snapshot[1] if snapshot else await chain.subnets.metagraph(self.netuid)
         members = {n.hotkey: n for n in graph.neurons}
         notes = await asyncio.gather(*(
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
@@ -583,7 +592,7 @@ class Validator:
             await self.look_through(chain, now)
             self.settle(now)
         shares, unearned = self.books.ledger.weights(now, set(members), ahead=self.ahead(now))
-        owner = (await chain.subnets.metagraph(self.netuid)).owner_hotkey
+        owner = graph.owner_hotkey if snapshot else (await chain.subnets.metagraph(self.netuid)).owner_hotkey
         weights = {members[h].uid: share for h, share in shares.items() if h != owner}
         # What nobody earned goes to the owner's uid, where the chain burns it.
         weights[members[owner].uid] = max(0.0, 1.0 - sum(weights.values()))

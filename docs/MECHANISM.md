@@ -68,8 +68,8 @@ behaved the same. That had a hole: **a source that carries the bytecode as data 
 anything.** On eight contracts drawn by lot it came to about 5% of what they are worth. A review by an agent who had not written the code
 found it, on December 25. Nobody used it: only two inexact answers were ever judged by that rule, both ours, handed in to show what the
 rules do. Answers promised in a block of December 26, 2026, 00:00 UTC or later are judged by equal functions. The two older ones
-keep their verdict, so that `missing audit` still repeats what we published. The old check (`missing/behaviour.py`) can be deleted from
-January 8, 2027 on, when the last board from before that day has closed.
+keep their verdict. The quick audit uses those two scores. Keep the old check in `missing/behaviour.py` for
+`missing audit --slow` even after those boards close.
 
 ## Who is paid
 

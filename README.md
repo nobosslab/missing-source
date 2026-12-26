@@ -92,12 +92,19 @@ And this judges again what the subnet has judged:
 uv run missing audit
 ```
 
-It reads the promises, the orders and the weights from the test network, fetches the miners' files, and runs the validator's own
-code on them. It prints a row for each answer and one for the weights: `same` or `differs` against our published verdicts. An answer
-takes seconds, exact or not. Only two inexact ones from before December 26, 2026 were judged by an older rule that can take 25 minutes, so they
-are marked `not repeated` unless you add `--slow`.
-That also makes those boards again from Ethereum that set the price of a judged contract. On December 24, 2026 it took 12 minutes on a machine that started with nothing: 10
-answers, the weights, the orders and both boards, all the same.
+It takes one final testnet block, reads the miners' promises and fetches their files. Each row checks the contract,
+promise block, score and points against the published verdict. It can replay a buyer's order after it closes.
+It also compares the weights in the units the chain stores. Allow up to 1,200 blocks for an update to appear.
+These weights show the validator's choice. They do not prove how much money a miner received.
+
+Read the last lines even if the command succeeds. `differs` means the records disagree. `not repeated` means a check
+is missing. The quick audit uses the published boards and order block numbers. It uses the two published partial scores
+from before December 26, 2026. Add `--slow` to rerun those checks, rebuild the boards that priced answers and search recent
+blocks for omitted orders. Older orders still need a block number and an archive that serves their events.
+
+To try the accounting without a key, compiler or network after setup, run `uv run pytest -q test/test_audit_history.py`.
+The tests use sample orders, promises and compiler results. They include a December order checked on January 19,
+a changed contract, a duplicate order and a missing archive record.
 
 Without Python on your machine, in a container that may write nothing but its own folder:
 
@@ -268,7 +275,7 @@ An order brings miners at most half of what was burned, so nobody gains by order
 ## Test
 
 ```sh
-uv run pytest            # 356 tests, offline, about two minutes
+uv run pytest            # local tests. The first run downloads missing solc versions and some tests bind localhost.
 uv run pytest -m slow    # 9 attacks against the check we used before December 26, on saved mainnet state, two minutes
 uv run pytest -m chain   # 5 tests that read our subnet on the public test network
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat

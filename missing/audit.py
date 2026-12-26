@@ -12,11 +12,13 @@ import datetime
 import json
 import sys
 import time
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
 import bittensor as bt
 import httpx
+from bittensor.intents.weights import normalize
 
 from . import orders, wire
 from .board import PUBLIC, Board, build_board
@@ -45,38 +47,73 @@ class Auditor(Validator):
     """A validator without a key that starts with empty books and can lean on published ones."""
 
     def __init__(self, netuid: int, network: str, folder: Path, book: dict, days: list[Board], *, slow: bool = False, **more):
-        (Path(folder) / "books.json").unlink(missing_ok=True)  # code, boards and state from before may stay, verdicts not
-        super().__init__(netuid, network, None, folder, **more)
+        super().__init__(netuid, network, None, folder, keep_books=False, **more)
         self.patience = 0  # nobody is paid here, so nothing waits for a second node; the line that it is missing is enough
         self.days, self.slow, self.leaned = days, slow, set()  # leaned: answers whose score was taken over from the book
         self.said = {(v["digest"], v["hotkey"]): v for v in book["verdicts"]}
         self.judged = book.get("judged", {})  # digest -> the block in which our validator decided
-        self.then: dict[datetime.date, dict[str, tuple]] = {}
+        self.unavailable: set[str] = set()  # contracts with orders whose events the archive no longer serves
+        self.then: dict[tuple, dict[str, tuple]] = {}
         self.clock = lambda block: datetime.datetime.now(datetime.timezone.utc)  # block -> when it was made
 
     def boards(self) -> list[Board]:
         return self.days
 
-    def open_on(self, day: datetime.date) -> dict[str, tuple]:
-        """What our validator had open on that day, by its own rule: contract -> task, block, order that opened it."""
-        if day not in self.then:
-            other = Validator(self.netuid, self.network, None, self.folder / "then", say=self.say)
-            other.hashes, other.vouched, other.patience = self.hashes, self.vouched, self.patience
+    def open_on(self, day: datetime.date, block: int | None = None) -> dict[str, tuple]:
+        """Boards close at midnight. Orders close at a block, which may be partway through the day."""
+        if block is None:
             left = self.clock(self.now) - datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(), datetime.timezone.utc)
-            other.now = self.now - max(0, int(left.total_seconds() / 12))  # the last block of that day
-            other.books.orders = [order for order in self.books.orders if order["block"] <= other.now]
+            block = self.now - max(0, int(left.total_seconds() / 12))
+        active = [o for o in self.books.orders if block - OPEN_DAYS * DAY < o["block"] <= block]
+        key = day, tuple(o["block"] for o in active)
+        if key not in self.then:
+            other = Validator(self.netuid, self.network, None, self.folder, say=self.say, keep_books=False)
+            other.hashes, other.vouched, other.patience = self.hashes, self.vouched, self.patience
+            other.programs = self.programs
+            other.now, other.books.orders = block, active
             other.boards = lambda: [b for b in self.days if 0 <= (day - datetime.date.fromisoformat(b.day)).days < OPEN_DAYS]
             other.open_tasks()
-            self.then[day] = other.tasks
-        return self.then[day]
+            self.then[key] = other.tasks
+        return self.then[key]
+
+    def unlisted_orders(self) -> list[dict]:
+        """A buyer can have opened a contract that has closed or appeared on a board since.
+        Read the original order, including its proxy, even after it has ceased to count for new work."""
+        wanted = []
+        for order in self.books.orders:
+            if "opens" in order or "time" not in order:
+                continue
+            block = order["block"]
+            place = self.open_on(self.clock(block).date(), block).get(order["contract"])
+            if not place or place[2]:
+                wanted.append(order)
+        return wanted
+
+    async def look_up(self) -> None:
+        """Finish all the batches before settling. The last look-up could change the first price."""
+        if not self.pending_orders():
+            return
+        for attempt in range(TRIES):
+            if attempt:
+                for order in self.unread():
+                    del order["again"]
+            while self.asking or self.pending_orders():
+                await super().look_up()
+                if self.asking:
+                    await self.asking
+            if not self.unread():
+                return
 
     def asked(self, entry) -> tuple | None:
         """The task as it was when the answer was judged, or on the first day it could be. None: it was not open."""
         judged, day = self.judged.get(entry.digest), datetime.timedelta(days=1)
-        first = self.clock(max(judged or 0, entry.block + SEED_DELAY)).date()  # nobody can have judged it earlier
+        earliest = max(judged or 0, entry.block + SEED_DELAY)  # nobody can have judged it earlier
+        if earliest > self.now:
+            return None
+        first = self.clock(earliest).date()
         last = first + day if judged else self.clock(self.now).date()  # a round that begins before midnight can end after it
         while first <= last:
-            if place := self.open_on(first).get(entry.contract):
+            if place := self.open_on(first, earliest if judged else None).get(entry.contract):
                 return place
             first += day
         return None
@@ -99,6 +136,9 @@ class Auditor(Validator):
 
     def worth(self, entry) -> float:
         return self.as_asked(entry, super().worth, entry)
+
+    def look(self, entry, seed, now) -> bool:
+        return self.as_asked(entry, super().look, entry, seed, now)
 
     def as_asked(self, entry, work, *about):
         """Price and state are those of the board that was open when the answer was judged, not of the first ever."""
@@ -124,25 +164,23 @@ class Auditor(Validator):
                 verdict = Verdict(said["score"], why=said["why"])
         super().decide(entry, seed, started, verdict, long)
 
-    async def everything(self, chain) -> None:
+    async def everything(self, chain, now: int, graph) -> None:
         """Rounds until nothing new comes. Nobody has to wait here for a pause or for the next try. `early` is what the
         weights rest on while the long checks still run."""
         left = TRIES
         while True:
             before = len(self.books.verdicts), len(self.books.looked), len(self.books.entries)
-            await self.round(chain)
-            if self.asking:  # a contract that a buyer named is still being looked up
-                await asyncio.wait({self.asking})
+            await self.round(chain, snapshot=(now, graph))
+            if self.walks:
+                await asyncio.wait(self.walks.values())
                 continue
             self.early = replace(self.books.ledger, payments=self.books.ledger.payments + self.ahead(self.now))
             if self.slow:
                 await self.long_checks(chain, None)
             if before == (len(self.books.verdicts), len(self.books.looked), len(self.books.entries)):
                 left -= 1
-                if not (self.books.trouble or self.hurry or self.unread()) or not left:
+                if not (self.books.trouble or self.hurry) or not left:
                     return
-            for order in self.unread():
-                del order["again"]
             self.books.trouble.clear()
             self.books.strikes.clear()
             self.books.spent.clear()
@@ -167,10 +205,16 @@ class Auditor(Validator):
         return "waits"
 
 
-def same(a: dict, b: dict) -> bool:
-    if a["score"] is None or b["score"] is None:
-        return a["score"] is b["score"] and a["why"] == b["why"]
-    return bool(a["exact"]) == bool(b["exact"]) and abs(a["score"] - b["score"]) < 1e-6 and abs(a["points"] - b["points"]) < 1e-3
+def differences(entry, mine: dict, ours: dict, leaned: bool) -> list[str]:
+    """The digest and miner identify a row. Check what it says about their promise even if the score was borrowed."""
+    expected = {"contract": entry.contract, "block": entry.block}
+    if mine["score"] is not None and ours["score"] is not None:
+        expected.update({k: mine[k] for k in ("exact", "score", "points")})
+        if not leaned and "share" in ours:  # older files had no share
+            expected["share"] = mine["share"]
+    elif ours["score"] is None:
+        expected["points"] = 0
+    return [f"{k} {ours.get(k)!r} instead of {v!r}" for k, v in expected.items() if ours.get(k) != v]
 
 
 def words(v: dict | None) -> str:
@@ -191,19 +235,25 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
         key = entry.digest, entry.hotkey
         mine = judged.get(key) or {"score": None, "why": auditor.unjudged(entry)}
         ours = said.pop(key, None)
-        if mine["score"] is None and ours and ours["score"] is not None and (mine["why"] == "waits" or auditor.unread()):
+        wrong = differences(entry, mine, ours, key in auditor.leaned) if ours else []
+        if wrong:
+            word = "differs"
+        elif mine["score"] is None and ours and ours["score"] is not None and entry.contract in auditor.unavailable:
+            word, mine = "not repeated", {"score": None, "why": "order unavailable in archive"}
+        elif mine["score"] is None and ours and ours["score"] is not None and (mine["why"] == "waits" or auditor.unread()):
             word = "not repeated"  # its file or a node did not answer
         elif ours and ours["score"] is not None and mine["why"] == "not on a board" and entry.contract in auditor.public():
             word, mine = "not repeated", {"score": None, "why": "public by now"}
         elif key in auditor.leaned:
             word = "not repeated"
-        elif ours is None or ours["why"] == "waits":
+        elif ours is None or (ours["score"] is None and ours["why"] == "waits"):
             late = entry.block + SEED_DELAY > heard - (2 * DAY if ours else 0)  # ours may wait for a check or for a miner's pause
             word = "new" if late else "differs" if ours is None or mine["score"] is not None else "not repeated"
         else:
-            word = "same" if same(mine, ours) else "differs"
+            word = "same" if mine["score"] == ours["score"] and (mine["score"] is not None or mine["why"] == ours["why"]) else "differs"
+        detail = f" ({', '.join(wrong)})" if wrong else ""
         rows.append((word, f"{entry.block:,}", entry.hotkey, entry.contract,
-                     "compiled: not exact" if key in auditor.leaned else words(mine), words(ours)))
+                     "compiled: not exact" if key in auditor.leaned else words(mine), words(ours) + detail))
     for ours in said.values():
         rows.append(("differs", f"{ours['block']:,}", ours["hotkey"], ours["contract"], "no such promise on the chain", words(ours)))
     return rows
@@ -219,19 +269,32 @@ def shares(ledger: Ledger, members: dict[str, int], owner: str, now: int, count:
 def compare_weights(ledger: Ledger, members: dict[str, int], owner: str, now: int, sent: int, chain: dict[int, float]) -> tuple[str, str]:
     """Weights open on the chain an epoch after they are sent, so the last answers may still be missing there."""
     ledger = replace(ledger, payments=sorted(ledger.payments, key=lambda payment: payment.block))
-    alike = lambda a, b: all(abs(a.get(uid, 0) - b.get(uid, 0)) < 1e-4 for uid in a.keys() | b.keys())
+    # Compare in the units the SDK can actually send. A fixed tolerance can hide a whole small payment.
+    def units(row):
+        uids = sorted(row)
+        return normalize(uids, [row[uid] for uid in uids])
+
+    there = units(chain)
+    times = [now]
+    if now - LOCKED <= sent <= now:
+        times.append(sent)
+    times.append(max(0, now - LOCKED))
     for count in range(len(ledger.payments), -1, -1):
         late = ledger.payments[count:]
-        if any(now - payment.block > 7200 for payment in late):
+        if late and now - late[0].block > LOCKED:
             break
-        if any(alike(shares(ledger, members, owner, at, count), chain) for at in (now, sent, now - LOCKED)):
-            return "same", f"{len(late)} of the last answers not in them yet, new weights stay locked for about an hour" if late else ""
+        for at in times:
+            if units(shares(ledger, members, owner, at, count)) == there:
+                behind = len(late) + sum(p.block > at for p in ledger.payments[:count])
+                if behind:
+                    return "same", f"{behind} of the last answers not in them yet, allowing {LOCKED} blocks for new weights"
+                return "same", f"matches at block {at:,}" if at != now else ""
     return "differs", "judged again they would be " + show(shares(ledger, members, owner, now, len(ledger.payments)), members[owner])
 
 
 def show(weights: dict[int, float], owner: int) -> str:
     seats = [f"seat {uid} {share:.2%}" for uid, share in sorted(weights.items()) if uid != owner and share]
-    return ", ".join([*seats, f"burned {weights.get(owner, 0):.2%}"])
+    return ", ".join([*seats, f"owner seat {weights.get(owner, 0):.2%}"])
 
 
 def make_board(day: str, folder: Path, coin_price) -> Board:
@@ -242,6 +305,8 @@ def load_boards(where: str, book: dict, folder: Path, say, coin_price=None) -> t
     """The published boards, each held against the digest in our verdicts. One that is not published is made here."""
     found, made, wrong = [], [], []
     for day, facts in sorted(book["boards"].items()):
+        if datetime.date.fromisoformat(day).isoformat() != day:
+            raise ValueError("the published board needs a date in YYYY-MM-DD format")
         file = folder / "boards" / f"{day}.json"
         try:
             board = Board.load(file)
@@ -256,7 +321,7 @@ def load_boards(where: str, book: dict, folder: Path, say, coin_price=None) -> t
                 make_board(day, folder, coin_price).save(file)
                 made.append(day)
             board = Board.load(file)
-        if board.digest != facts["digest"]:
+        if board.digest != facts["digest"] or board.day != day:
             wrong.append(day)
         found.append(board)
     return found, made, wrong
@@ -302,22 +367,25 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     days, made, wrong = await asyncio.to_thread(load_boards, where, book, folder, say, auditor.coin_price)
     auditor.days = days
     now = await chain.finalized_block()
-    graph = await chain.subnets.metagraph(netuid)
+    graph = await chain.subnets.metagraph(netuid, block=now)
     members, owner = {n.hotkey: n.uid for n in graph.neurons}, graph.owner_hotkey
     sent = next(n.last_update for n in graph.neurons if n.hotkey == owner)
     at, said = await chain.timestamp(now), datetime.datetime.fromisoformat(book["last_round"])
     heard = now - int((at - said).total_seconds() / 12)
     auditor.clock = lambda block: at - datetime.timedelta(seconds=12 * (now - block))
     say(f"reading the promises of {len(members)} seats and the orders")
-    found, since = [], max(graph.network_registered_at, now - wire.FREE) if slow else now + 1
+    found, since = [], max(graph.network_registered_at, now - wire.FREE + 1) if slow else now + 1
+    discarded: set[int] = set()
     for block in sorted({o["block"] for o in book["orders"] if o["block"] < since}):
-        found += [o async for o in orders.read(chain, netuid, block, block)]
+        found += [o async for o in orders.read(chain, netuid, block, block, discarded=discarded)]
     if slow:
-        say(f"reading every block from {since:,} on, {now - since:,} of them")
-        found += [o async for o in orders.read(chain, netuid, since, now)]
+        say(f"reading every block from {since:,} on, {now - since + 1:,} of them")
+        found += [o async for o in orders.read(chain, netuid, since, now, discarded=discarded)]
+    auditor.unavailable = {o["contract"] for o in book["orders"] if o["block"] in discarded}
+    auditor.unavailable.update(c for c, fact in book.get("ordered", {}).items() if fact["block"] in discarded)
     auditor.books.orders = [dict(o) for o in found]
     auditor.books.read_to = now
-    await auditor.everything(chain)
+    await auditor.everything(chain, now, graph)
     on_chain = (await chain.weights.weights(netuid, block=now)).get(members[owner], {})
 
     rows = compare_answers(auditor, heard)
@@ -339,10 +407,13 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     line(word, f"weights on the chain: {show(on_chain, members[owner])}" + (f". {note[0].upper()}{note[1:]}." if note else ""))
     key = lambda o: (o["contract"], o["block"], round(o["alpha"], 2))
     on_boards = {task.address.lower() for board in days for task in board.tasks}  # orders that opened nothing we need not name
-    listed, seen = {key(o) for o in book["orders"]}, {key(o) for o in found if o["block"] <= heard}
-    needed = {key(o) for o in auditor.books.orders if o["block"] <= heard and (o["contract"] in on_boards or auditor.meant(o))}
+    listed = Counter(key(o) for o in book["orders"] if o["block"] not in discarded)
+    seen = Counter(key(o) for o in found if o["block"] <= heard)
+    needed = Counter(key(o) for o in auditor.books.orders if o["block"] <= heard and (o["contract"] in on_boards or auditor.meant(o)))
     if listed or needed:
-        line("same" if needed <= listed <= seen else "differs", f"orders on the chain: {len(needed)}, we published {len(listed)}")
+        line("same" if needed <= listed <= seen else "differs", f"orders on the chain: {seen.total()}, we published {listed.total()}")
+    if discarded:
+        line("not repeated", "order events unavailable in the archive at " + ", ".join(str(b) for b in sorted(discarded)))
     for day in wrong:
         line("differs", f"board of {day}: its file is not the one our verdicts name")
     due = [(said - datetime.timedelta(days=n)).date() for n in range(OPEN_DAYS)]
@@ -365,6 +436,10 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
     tell(f"\n{verdicts.count('same')} same, {verdicts.count('differs')} differ, {verdicts.count('not repeated')} not repeated"
          + (f", {verdicts.count('new')} newer than our last publication" if "new" in verdicts else "") + f". {time.monotonic() - began:.0f} seconds.")
     left = missing
+    if auditor.judged:
+        left.append("The decision blocks come from the published verdicts. The board dates assume 12 seconds per block.")
+    if single := sum("unchecked" in v for v in auditor.books.verdicts):
+        left.append(f"For {single} verdicts only one Ethereum node confirmed the code during this check.")
     if hidden := sum(row[4] == "public by now" for row in rows):
         left.append(f"Ordered contracts whose source is public by now: {hidden}. Whether it was when they were ordered, the services do not tell.")
     if auditor.leaned:
@@ -391,5 +466,9 @@ def run(args) -> None:
         async with bt.Subtensor(args.network) as chain:
             return await audit(chain, args.netuid, args.network, args.folder, args.published.rstrip("/"), args.slow, say)
 
-    if not asyncio.run(go()):
+    try:
+        matched = asyncio.run(go())
+    except (httpx.HTTPError, bt.ChainError, OSError, ValueError, KeyError) as problem:
+        raise SystemExit(f"Could not finish the audit. {type(problem).__name__}: {str(problem)[:180]}") from None
+    if not matched:
         sys.exit(1)

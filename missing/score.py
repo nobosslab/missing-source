@@ -2,7 +2,7 @@
 
 The same program as the one on the chain gets 1. Any other source is paid for the functions whose compiled code is equal
 (parts.py), and gets half at most. Answers promised before PARTS_SINCE are still judged by the rule they were made under:
-both programs were run (behaviour.py, which says when it can go)."""
+both programs were run (behaviour.py)."""
 from __future__ import annotations
 
 import datetime

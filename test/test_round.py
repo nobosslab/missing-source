@@ -67,7 +67,7 @@ def world(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     wishes = []
 
-    async def read(chain, netuid, first, last):
+    async def read(chain, netuid, first, last, *, discarded=None):
         for wish in wishes:
             if first <= wish["block"] <= last:
                 yield dict(wish)
