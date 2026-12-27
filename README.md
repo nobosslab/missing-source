@@ -107,7 +107,7 @@ It also compares the weights in the units the chain stores. Allow up to 1,200 bl
 These weights show the validator's choice. They do not prove how much money a miner received.
 
 Read the last lines even if the command succeeds. `differs` means the records disagree. `not repeated` means a check
-is missing. The quick audit uses the published boards and order block numbers. It uses the two published partial scores
+is missing, for example because a miner's server has gone offline since. The quick audit uses the published boards and order block numbers. It uses the two published partial scores
 from before December 26, 2026. Add `--slow` to rerun those checks, rebuild the boards that priced answers and search recent
 blocks for omitted orders. Older orders still need a block number and an archive that serves their events.
 

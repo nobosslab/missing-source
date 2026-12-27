@@ -348,3 +348,5 @@ reader may not be a friend. So:
 - A source published somewhere other than the explorers, for example in a repository, is still paid for once. Buyers get what
   they asked for: the source next to the address, checked.
 - One validator decides today, and it is the owner's. `missing audit` lets everybody judge its verdicts again.
+- `missing audit` reads the lists and files from the miners' own servers. When a miner has gone offline, his answers can only be named as not repeated, and if
+  he was paid, the weights do not add up either. The answers that were paid until December 27, 2026 lie on GitHub, ours in our repository and the others in their authors'.

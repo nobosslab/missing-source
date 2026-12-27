@@ -43,6 +43,9 @@ def get(where: str, name: str) -> bytes | None:
     return reply.content
 
 
+SILENT = "its miner's list cannot be read now"
+
+
 class Auditor(Validator):
     """A validator without a key that starts with empty books and can lean on published ones."""
 
@@ -258,7 +261,8 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
         rows.append((word, f"{entry.block:,}", entry.hotkey, entry.contract,
                      "compiled: not exact" if key in auditor.leaned else words(mine), words(ours) + detail))
     for ours in said.values():
-        rows.append(("differs", f"{ours['block']:,}", ours["hotkey"], ours["contract"], "no such promise on the chain", words(ours)))
+        word, why = ("not repeated", SILENT) if ours["hotkey"] in auditor.silent else ("differs", "no such promise on the chain")
+        rows.append((word, f"{ours['block']:,}", ours["hotkey"], ours["contract"], why, words(ours)))
     return rows
 
 
@@ -451,6 +455,8 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
                     "The points of later answers for the same contract rest on our published score.")
     if missed := [r for r in rows if r[0] == "not repeated" and r[4] in ("waits", "not on a board")]:
         left.append(f"Files or Ethereum nodes that did not answer: {len(missed)}. Run it again.")
+    if gone := sum(row[4] == SILENT for row in rows):
+        left.append(f"Answers of miners whose server no longer gives their list: {gone}. The list names the files, and only its digest is on the chain.")
     if not slow:
         if len(made) < len(days):
             left.append(f"The boards, which set what a contract is worth: we took {len(days) - len(made)} from our published files and checked only their digests.")

@@ -93,6 +93,23 @@ def test_a_verdict_nobody_promised_and_one_we_hide_are_found(world, site):  # no
     assert not good and text.count("differs") == 1
 
 
+def test_a_miner_who_has_gone_offline_since_is_not_called_our_mistake(world, site, monkeypatch):  # noqa: F811
+    """Dec 27, 2026: a miner's server answered no more, and the audit said "no such promise on the chain"."""
+    from missing import wire
+    two_miners(world)
+    site.publish()
+    real, gone = wire.fetch, wire.Note.parse(world.chain.notes["boris"].data).digest
+
+    def fetch(base, name, **more):
+        if name == gone:
+            raise wire.Unreachable("status 402")
+        return real(base, name, **more)
+    monkeypatch.setattr(wire, "fetch", fetch)
+    text = site.audit()[1]
+    assert text.count("its miner's list cannot be read now") == 2 and "no such promise" not in text
+    assert "whose server no longer gives their list: 2" in text
+
+
 def test_wrong_weights_are_found_and_late_ones_are_not_called_wrong(world, site):  # noqa: F811
     two_miners(world)
     site.publish()

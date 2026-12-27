@@ -199,14 +199,15 @@ def test_missing_files_in_front_hold_nobody_up():
 
 def test_a_round_does_not_wait_for_silent_servers_to_the_end(monkeypatch):
     """With real threads and a real clock: four files that take a second each to say nothing, and a round that waits a fifth."""
-    world = World(X=10**9)
+    world, seconds = World(X=10**9), [0.0]
+    quick = world.fetch
+    world.fetch = lambda base, name, **more: time.sleep(seconds[0] * (name in world.never)) or quick(base, name)
     with season.pretended(world):
         judge, absent = world.judge(), [file(X, 0, f"never there {n}") for n in range(4)]
         world.never = names(absent)
         world.promise("clara", 100, absent)
         world.points(judge, 200)
-        quick = world.fetch
-        monkeypatch.setattr(wire, "fetch", lambda base, name, **more: time.sleep(1.0 * (name in world.never)) or quick(base, name))
+        seconds[0] = 1.0
         monkeypatch.setattr(validator, "WALK", 0.2)
         world.promise("anna", 210, [file(X, 1, "right")])
         began = time.monotonic()
@@ -230,11 +231,12 @@ def test_a_restart_does_not_charge_for_missing_files_again(tmp_path):
 def test_waiting_for_the_chain_is_not_charged_to_a_miner(monkeypatch):
     """A validator that starts late asks for the time of every promise, and the public node lets it wait."""
     world = World(X=10**9, Y=10**9)
-    with season.pretended(world):
-        async def slow(chain, number):
-            world.seconds += 60
-            return PARTS_SINCE + 12 * number
-        monkeypatch.setattr(wire, "time_of", slow)
+
+    async def slow(chain, number):
+        world.seconds += 60
+        return PARTS_SINCE + 12 * number
+    with season.pretended(world), monkeypatch.context() as patch:  # taken back before the pretended world ends
+        patch.setattr(wire, "time_of", slow)
         judge, right = world.judge(), [file(Y, 1, "right")]
         for n in range(11):
             world.promise("anna", 100 + n, [file(X, n / 100, f"better {n}")])

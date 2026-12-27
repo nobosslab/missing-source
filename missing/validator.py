@@ -133,6 +133,7 @@ class Validator:
         self.fixed_board, self.offline_state, self.say = board, offline_state, say
         self.tasks: dict[str, tuple[Task, Block, int]] = {}  # what is open, at which state, and the order that opened it (its block)
         self.walks: dict[str, asyncio.Task] = {}  # hotkey -> its lists, being read
+        self.silent: set[str] = set()  # miners whose lists we could not read to the end the last time
         self.readers = ThreadPoolExecutor(8)  # for the lists only, so that slow servers do not take the threads of the looks
         self.askers = ThreadPoolExecutor(64)  # and these for files that were not there: one for each miner whose server may be silent
         self.asks: dict[str, asyncio.Task] = {}  # hotkey -> its missing files, being asked for again
@@ -378,6 +379,7 @@ class Validator:
         first block that held its promise."""
         known = self.books.notes.get(hotkey, [None])[0]
         step, dated = (block, note.digest), {}
+        self.silent.discard(hotkey)
         read = partial(wire.fetch, note.base, local=self.local)
         try:
             for _ in range(MAX_STEPS):
@@ -392,6 +394,7 @@ class Validator:
                 step = before
         except (wire.Unreachable, ValueError, RecursionError) as problem:
             self.say(f"{hotkey[:8]} list {step[1][:8]}: {problem}")
+            self.silent.add(hotkey)
             if not dated:
                 return  # not published yet; it is asked for again next time
         for entry in dated.values():
