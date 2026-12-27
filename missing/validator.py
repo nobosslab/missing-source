@@ -36,6 +36,7 @@ from .behaviour import Call
 from .board import Block, Board, NothingToSolve, Task, build_board, code_hash, confirmed, look_up, shape
 from .chain import code_with, old
 from .ledger import Entry, Ledger, Payment, points
+from .build import Killed, Trouble
 from .score import INEXACT, OTHER, PARTS_SINCE, Verdict, judge, judge_apart
 from .witness import HOUR, Unsettled
 
@@ -44,7 +45,7 @@ PROVEN, NEWCOMERS = 300, 120  # seconds of a round for looks: at answers of mine
 LOOKS = 600  # seconds of looks a day in which a miner's new answers hold their place; what comes later may be overtaken
 CHECKS = 10  # old answers of one miner that hold their place while they wait for the long check
 LONGEST = 1800  # seconds for a long check. The longest honest one took 25 minutes, nearly all of it waiting for Ethereum nodes
-WALK = 60  # seconds a round waits for the miners' lists, for contracts that buyers named and for a new board; the slower ones go on meanwhile
+WALK = 60  # seconds a round waits for the miners' lists and missing files, for contracts that buyers named and for a new board; the slower ones go on meanwhile
 STEP = 300  # blocks searched for orders at a time
 OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders first; each takes about 25 questions to public nodes
 AGAIN = 150  # blocks until a contract is looked up again that could not be read
@@ -74,10 +75,11 @@ class Books:
         self.notes: dict[str, list[str]] = {}  # hotkey -> [digest of its list, where its files are]
         self.strikes: dict[str, list[int]] = {}  # hotkey -> [useless answers in a row, block it waits for]
         # Both by file AND contract (`about`): what is known of a file under one contract says nothing about it under another.
-        self.trouble: dict[str, list[int]] = {}  # about -> [failed checks, block to wait for]
+        self.trouble: dict[str, list] = {}  # about -> [failed checks, block to wait for, where the file broke the last one]
         self.looked: dict[str, dict] = {}  # about -> what the look said, until it is settled
         self.spent: dict[str, list[float]] = {}  # hotkey -> seconds of looks and of long checks today
         self.spent_on = 0  # which day that was, in blocks
+        self.absent: set[str] = set()  # answers whose file was not there when we last asked, as Validator.key names them
         self.verdicts: list[dict] = []
         self.orders: list[dict] = []
         self.read_to = 0  # last block searched for orders
@@ -89,6 +91,7 @@ class Books:
             for name in ("notes", "strikes", "trouble", "looked", "spent", "spent_on", "verdicts", "orders", "read_to", "behind"):
                 setattr(self, name, kept.get(name, getattr(self, name)))
             self.looked, self.trouble = self.by_contract(self.looked), self.by_contract(self.trouble)
+            self.absent = set(kept.get("absent", ()))
 
     @staticmethod
     def about(entry: Entry) -> str:
@@ -116,7 +119,7 @@ class Books:
         part.write_text(json.dumps({
             "worth": self.ledger.worth, "best": self.ledger.best, "payments": [asdict(p) for p in self.ledger.payments],
             "settled": sorted(self.ledger.settled), "entries": [asdict(e) for e in self.entries.values()],
-            "notes": self.notes, "strikes": self.strikes, "trouble": self.trouble, "looked": self.looked,
+            "notes": self.notes, "strikes": self.strikes, "trouble": self.trouble, "looked": self.looked, "absent": sorted(self.absent),
             "spent": self.spent, "spent_on": self.spent_on, "verdicts": self.verdicts[-5000:], "orders": self.orders, "read_to": self.read_to, "behind": self.behind,
         }))
         os.replace(part, self.file)
@@ -131,7 +134,8 @@ class Validator:
         self.tasks: dict[str, tuple[Task, Block, int]] = {}  # what is open, at which state, and the order that opened it (its block)
         self.walks: dict[str, asyncio.Task] = {}  # hotkey -> its lists, being read
         self.readers = ThreadPoolExecutor(8)  # for the lists only, so that slow servers do not take the threads of the looks
-        self.absent: set[str] = set()  # answers whose file was not there when we last looked
+        self.askers = ThreadPoolExecutor(64)  # and these for files that were not there: one for each miner whose server may be silent
+        self.asks: dict[str, asyncio.Task] = {}  # hotkey -> its missing files, being asked for again
         self.dated: dict[int, float] = {}  # block of a promise -> when it was made
         self.running: tuple | None = None  # the long check: answer, seed, when it began, task
         self.asking: asyncio.Task | None = None  # contracts that buyers named, being looked up
@@ -332,16 +336,42 @@ class Validator:
             await asyncio.to_thread(self.open_tasks)
 
     async def read_notes(self, chain, found: dict[str, tuple[str, int]]) -> None:
-        """`found` is hotkey -> (text, block of the commitment). All miners are read at the same time, one file each."""
+        """`found` is hotkey -> (text, block of the commitment). All miners are read at the same time, one file each, and asked
+        again for the files that were not there."""
         for hotkey, (text, block) in sorted(found.items()):
             note = wire.Note.parse(text)
             if note and self.books.notes.get(hotkey) != [note.digest, note.base] and hotkey not in self.walks:
                 self.walks[hotkey] = asyncio.create_task(self.walk(chain, hotkey, note, block))
-        if self.walks:
-            await asyncio.wait(self.walks.values(), timeout=WALK)
+        self.ask_again()
+        if self.walks or self.asks:
+            await asyncio.wait([*self.walks.values(), *self.asks.values()], timeout=WALK)
         for hotkey in [h for h, task in self.walks.items() if task.done()]:
             if problem := self.walks.pop(hotkey).exception():
                 self.say(f"{hotkey[:8]} list: {str(problem)[:120]}")
+
+    def ask_again(self) -> None:
+        """A file that was not there has no place in line. But once it is there everybody can read it, and whoever copies it stands
+        behind it. So every round asks again, before anything is looked at. This is nobody's turn: a miner's files one after the
+        other, all miners at the same time, and waiting for a silent server costs neither him nor the others a second of LOOKS."""
+        waits = {self.key(e): e for line in self.lines(self.now, all_of_them=True).values() for e in line if self.books.about(e) not in self.books.looked}
+        self.books.absent &= waits.keys()
+        self.asks = {hotkey: task for hotkey, task in self.asks.items() if not task.done()}
+        missing = defaultdict(list)
+        for key in self.books.absent:
+            missing[waits[key].hotkey].append(waits[key])
+        for hotkey, entries in missing.items():
+            if hotkey not in self.asks:
+                self.asks[hotkey] = asyncio.create_task(self.ask(sorted(entries)))
+
+    async def ask(self, entries: list[Entry]) -> None:
+        for entry in entries:
+            try:
+                await asyncio.get_running_loop().run_in_executor(self.askers, self.fetch, entry)
+            except (ValueError, KeyError, TypeError, RecursionError):
+                pass  # it is there, and `look` says what is wrong with it
+            except Exception:
+                continue
+            self.books.absent.discard(self.key(entry))  # `look` fetches it again: thousands of files at once would fill the memory
 
     async def walk(self, chain, hotkey: str, note: wire.Note, block: int) -> None:
         """Each list names the one before it, so a validator that starts today walks back and dates every answer by the
@@ -408,7 +438,7 @@ class Validator:
                     continue
                 checks[entry.hotkey] += 1
             holds = checks[entry.hotkey] <= CHECKS if seen else \
-                self.key(entry) not in self.absent and self.used(entry.hotkey)[0] < LOOKS \
+                self.key(entry) not in books.absent and self.used(entry.hotkey)[0] < LOOKS \
                 and not (books.trouble.get(books.about(entry), (0, 0))[0] and self.last_in_turn(entry.hotkey, now))
             if holds or all_of_them:
                 lines[contract].append(entry)
@@ -433,25 +463,29 @@ class Validator:
         while True:
             start = time.monotonic()
             todo = [e for line in self.lines(now, all_of_them=True).values() for e in line if self.books.about(e) not in self.books.looked
-                    and self.key(e) not in seen and self.books.trouble.get(self.books.about(e), (0, 0))[1] <= now
+                    and self.key(e) not in seen and self.key(e) not in self.books.absent
+                    and self.books.trouble.get(self.books.about(e), (0, 0))[1] <= now
                     and not (self.used(e.hotkey)[0] >= LOOKS and self.last_in_turn(e.hotkey, now))]
             in_time = [e for e in todo if (taken[True] < PROVEN if e.hotkey in proven else taken[False] < NEWCOMERS)]
             if not in_time:
-                self.hurry = any(self.key(e) not in self.absent for e in todo)
+                self.hurry = bool(todo)
                 return
             # Who has used up LOOKS holds no place, so nobody waits for him: he comes after those who do.
             entry = min(in_time, key=lambda e: (self.used(e.hotkey)[0] >= LOOKS, self.last_in_turn(e.hotkey, now), self.used(e.hotkey)[0], e))
             seen.add(self.key(entry))
-            began, seed = time.monotonic(), None
+            seed = None
             if await self.is_old(chain, entry.block):
                 seed, _ = await wire.raw_block(chain, entry.block + SEED_DELAY)
+            began = time.monotonic()  # after the questions to the chain, whose node is not the miner's
             if await asyncio.to_thread(self.look, entry, seed, now):
                 self.used(entry.hotkey)[0] += time.monotonic() - began
             self.settle(now)
             taken[entry.hotkey in proven] += time.monotonic() - start  # with the bookkeeping: among many promises it is the larger part
 
     def fetch(self, entry: Entry) -> dict:
-        return json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
+        answer = json.loads(wire.fetch(self.books.notes[entry.hotkey][1], entry.digest, local=self.local))
+        wire.pack(answer)  # half a character ("\ud800") passes as JSON and is no text: whoever prints or publishes it fails
+        return answer
 
     async def is_old(self, chain, block: int) -> bool:
         """Promised before December 26, 2026? The time is the one that stands in the block of the promise."""
@@ -463,7 +497,6 @@ class Validator:
         """`seed` chooses the questions of the long check for an old answer. None: all is decided here. False when only the
         Ethereum nodes are to blame. Then the time does not count for the miner."""
         started = time.time()
-        self.absent.discard(self.key(entry))
         try:
             answer = self.fetch(entry)
             if str(answer["address"]).lower() != entry.contract:
@@ -475,13 +508,18 @@ class Validator:
             return True
         except Exception as problem:
             self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: {str(problem)[:120]}")
-            self.absent.add(self.key(entry))
+            self.books.absent.add(self.key(entry))
             return True
         task, block, _ = self.tasks[entry.contract]
         try:
-            verdict = judge(answer, self.code(task.address, block.number), parts=seed is None)
+            code = self.code(task.address, block.number)
         except Exception as problem:
             self.failed(entry, seed, problem, now)
+            return not isinstance(problem, Unsettled)
+        try:
+            verdict = judge(answer, code, parts=seed is None)
+        except Exception as problem:
+            self.failed(entry, seed, problem, now, broke=self.where(problem))
             return not isinstance(problem, Unsettled)
         self.decide(entry, seed, started, verdict, long=verdict.why == OTHER)
         return True
@@ -492,15 +530,30 @@ class Validator:
         if single := self.hashes.get(entry.contract, ("", 0.0, ""))[2]:
             self.books.looked[self.books.about(entry)]["unchecked"] = f"only {single} confirmed the contract's code"
 
-    def failed(self, entry: Entry, seed: str | None, problem: Exception, now: int) -> None:
+    @staticmethod
+    def where(problem: Exception) -> str:
+        """In which line of our code a check broke. Empty when this machine is to blame: no compiler, no memory, no disk. When the
+        system stops the compiler that is hard to tell, because a file can ask for more memory than there is."""
+        if isinstance(problem, Killed):
+            return "the system stopped the compiler"
+        if isinstance(problem, (Trouble, Unsettled, OSError, MemoryError)) or not (at := problem.__traceback__):
+            return ""
+        while at.tb_next:
+            at = at.tb_next
+        return f"{type(problem).__name__}, {Path(at.tb_frame.f_code.co_filename).name} line {at.tb_lineno}"
+
+    def failed(self, entry: Entry, seed: str | None, problem: Exception, now: int, broke: str = "") -> None:
         """A node that is down, or an answer made to break the check. It is tried again and keeps its place until then. Where the
-        nodes are silent about the contract's code or differ, the answer is not to blame, and it is tried as often as it takes."""
-        tried = self.books.trouble.get(self.books.about(entry), [0, 0])[0]
+        nodes are silent about the contract's code or differ, the answer is not to blame, and it is tried as often as it takes.
+        A file on which the check `broke` twice in the same place does it every time, so it is not tried a third time."""
+        tried, _, last = [*self.books.trouble.get(self.books.about(entry), [0, 0]), ""][:3]
         self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: could not be checked ({str(problem)[:400 if isinstance(problem, Unsettled) else 120]})")
         if isinstance(problem, Unsettled):
-            self.books.trouble[self.books.about(entry)] = [tried, now + WAITS[0]]
+            self.books.trouble[self.books.about(entry)] = [tried, now + WAITS[0], last]
+        elif broke and broke == last:
+            self.decide(entry, seed, time.time(), Verdict(0.0, why=f"the check broke on this file twice in the same place ({broke})"))
         elif tried < len(WAITS):
-            self.books.trouble[self.books.about(entry)] = [tried + 1, now + WAITS[tried]]
+            self.books.trouble[self.books.about(entry)] = [tried + 1, now + WAITS[tried], broke]
         else:
             self.decide(entry, seed, time.time(), Verdict(0.0, why=f"could not be checked {tried + 1} times"))
 
@@ -691,7 +744,8 @@ def main() -> None:
     wallet = bt.Wallet(name=args.wallet, hotkey=args.hotkey, path=os.path.expanduser(args.wallet_path))
     validator = Validator(args.netuid, args.network, wallet, args.data, local=args.local, orders_from=args.orders_from,
                           board=Board.load(args.board) if args.board else None,
-                          say=lambda text: print(time.strftime("%H:%M:%S", time.gmtime()), text, flush=True))
+                          say=lambda text: print(time.strftime("%H:%M:%S", time.gmtime()),
+                                                   text.encode("utf-8", "backslashreplace").decode(), flush=True))
     asyncio.run(validator.run(args.every, args.rounds, args.dry))
 
 

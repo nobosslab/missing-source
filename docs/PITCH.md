@@ -99,10 +99,9 @@ The work is hard and open-ended, and the check of an answer takes seconds and ha
 Here the judge is a compiler, also for a source that is not exact yet: only functions that compile to the same code are paid, half at most.
 Until December 25, 2026 we paid such a source for behaving the same, and a review by an agent who had not written the code found a source
 that did so without reading anything. That is closed. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
-late, and unearned pay is burned. [36 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Three we cannot
-fully stop today. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. Two public Ethereum nodes
-that tell the same lie are believed when at most one other answers. And a miner with one file whose server does not answer can lose his place in line, so that
-a copier is paid for his next right answer. More: [known limits](MECHANISM.md#known-limits).
+late, and unearned pay is burned. [38 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Two we cannot
+fully stop. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. And two public Ethereum nodes
+that tell the same lie are believed when at most one other answers. Smaller ones: [known limits](MECHANISM.md#known-limits).
 
 ## The next hundred days
 

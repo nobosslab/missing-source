@@ -177,7 +177,9 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | **the right source with a false comment** ("safe", and it is not) | **full pay. No rule stops it.** `missing read` shows the source without the miner's words, see [known limits](#known-limits) | `test_reading.py`, for the page |
 | flood validators with junk | 0. A miner without a point can hold up others by about ten minutes a day | `test_round.py` |
 | junk that takes long to check | 0. The comparison ends after a fixed number of steps, some seconds. For answers from before December 26: exact ones behind it are paid first | `test_parts.py`, `test_round.py` |
-| an answer made to crash the check, or to run for hours | 0. It is tried five more times, and only its own contract waits. The comparison cannot run for hours; the old check is stopped after 30 minutes | `test_parts.py`, `test_round.py`, `test_score.py` |
+| an answer made to crash the check, or to run for hours | 0. It is tried once more after five minutes. When the check breaks in the same place again, that was it, and only its own contract waits. The comparison cannot run for hours; the old check is stopped after 30 minutes | `test_parts.py`, `test_settle.py`, `test_score.py` |
+| a server that is silent, so that the miner behind it loses his place for a day | nothing. **Until the evening of December 27, 2026 one such file cost him his next right answer**, see [below](#repaired-the-same-evening) | `test_settle.py` |
+| a file name with half a character in it, which passes as JSON and which no program can print | 0, it is no answer. **Until the evening of December 27, 2026 each such file ended a round before the weights were sent**, see [below](#repaired-the-same-evening) | `test_settle.py` |
 | a server that sends one byte now and then | 0, after 30 seconds the file counts as absent | `test_wire.py` |
 | send the validator into its own network | 0, only public addresses, and only the one that was checked | `test_wire.py` |
 | import files from the validator's disk | 0, the compiler runs in an empty folder with a time limit | `test_score.py` |
@@ -196,6 +198,19 @@ claimed under a dearer contract, and its author got nothing. Five useless answer
 could be paid for his next right one. A
 seat that changed hands during a round could get the pay of the miner before. The quick audit took over a score that no rule allows. All four are
 repaired, each with a test that fails on the old code. Nobody had used the first two, and all 16 verdicts kept their scores and points.
+
+<a id="repaired-the-same-evening"></a>
+**Repaired the same evening.** Four more, two of them limits that had stood here in the open for some hours:
+
+- One file whose server did not answer was asked for in every round, and each wait counted against its miner. After two to five hours his next
+  right answer had no place in line, and whoever copied it could be paid. Now only the first question counts. The later ones, one in each round, go out
+  on the side, before anything is looked at, so a file that comes back gets its place before its copies are read.
+- A file on which the check broke was tried six times in four hours, while everything behind it waited. Now twice in the same place is enough.
+- A file name with half a character in it stopped the validator when it printed the verdict. Each such file cost everybody one round.
+- A compiler that the system had stopped, for example because memory was short, gave the answer 0 at once. Now the first time does not count.
+
+Our first repair of the missing files was worse than the fault: a review by an agent who had not written it paid a copier in four of the eight outages it played.
+It never ran on the subnet. Nobody had used any of the four, and each has a test that fails on the old code.
 
 ## Planting your own contract
 
@@ -322,11 +337,12 @@ reader may not be a friend. So:
 - An order that names a proxy counts when a validator has looked it up. If the public nodes refuse one validator for half an hour, it
   can pay an answer from that time without the order.
 - A miner whose files took 600 seconds of checking in a day can be overtaken with what he hands in after that. An exact file takes a second or
-  two, so this needs hundreds of them, or a few slow ones. **One file whose server does not answer is enough**, because it is asked for again
-  in every round: after two to five hours his next right answer can be paid to whoever copied it. A validator that starts late reads two weeks
-  at once, and there it can happen sooner.
-- A file on which the check itself fails is tried six times, and holds up its contract for about four hours. A new seat can do so about five
-  times in a row before its files count as useless.
+  two, so this needs hundreds of them, or a few slow ones, or **some twenty new files whose server is silent**, because the first question for each
+  counts. A validator that starts late reads two weeks at once, and there it can happen sooner.
+- Whoever has files on a server that is up for a few minutes at a time can lose them to a copier. A validator asks once in a round, every two to ten
+  minutes, and what was never there when it asked has no place in line. While servers are silent a round waits for them, one minute at most.
+- When this machine is to blame for a failed check, because it cannot get a compiler, or its disk is full, a file is tried six times and holds
+  up its contract for about four hours.
 - One new miner can hold up others by about ten minutes a day, and each further registered seat by as much. A seat costs
   a registration.
 - A source published somewhere other than the explorers, for example in a repository, is still paid for once. Buyers get what

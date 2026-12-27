@@ -5,6 +5,7 @@ import json
 import os
 import re
 import resource
+import signal
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,10 @@ class Rejected(Exception):
 
 class Trouble(Exception):
     """This machine could not check. That says nothing about the answer, so it is tried again later."""
+
+
+class Killed(Trouble):
+    """The system stopped the compiler: too little memory here, or a file that asks for more than there is."""
 
 
 @dataclass
@@ -100,9 +105,13 @@ def build(answer: dict) -> Built:
             )
         except subprocess.TimeoutExpired:
             raise Rejected(f"the compiler needed more than {MAX_SECONDS} seconds") from None
+        except subprocess.SubprocessError as problem:  # `_box` failed, for example where the limits are lower already
+            raise Trouble(f"the compiler could not be started: {problem}") from problem
     try:
         out = json.loads(run.stdout)
     except ValueError:
+        if run.returncode == -signal.SIGKILL:
+            raise Killed("the system stopped the compiler") from None
         raise Rejected("the compiler crashed") from None
     wrong = [e.get("formattedMessage", e.get("message", "")) for e in out.get("errors", []) if e["severity"] == "error"]
     if wrong:

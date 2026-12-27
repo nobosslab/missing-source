@@ -169,15 +169,18 @@ class Auditor(Validator):
         weights rest on while the long checks still run."""
         left = TRIES
         while True:
-            before = len(self.books.verdicts), len(self.books.looked), len(self.books.entries)
+            state = lambda: (len(self.books.verdicts), len(self.books.looked), len(self.books.entries), len(self.books.absent))
+            before = state()
             await self.round(chain, snapshot=(now, graph))
             if self.walks:
                 await asyncio.wait(self.walks.values())
                 continue
+            if self.asks:  # files that were not there. What came is looked at in another round
+                await asyncio.wait(self.asks.values())
             self.early = replace(self.books.ledger, payments=self.books.ledger.payments + self.ahead(self.now))
             if self.slow:
                 await self.long_checks(chain, None)
-            if before == (len(self.books.verdicts), len(self.books.looked), len(self.books.entries)):
+            if before == state():
                 left -= 1
                 if not (self.books.trouble or self.hurry) or not left:
                     return

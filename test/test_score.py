@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from missing.build import Trouble, build
+from missing import build as compiling
+from missing.build import Killed, Trouble, build
 from missing.bytecode import dispatch, ops, solc_version, split_metadata
 from missing.score import FREE_ASSEMBLY, judge, judge_apart
 
@@ -146,6 +147,23 @@ def not_exact():
     """The right source compiled in another way: other bytes, so only the long check can tell what it is worth."""
     answer, code = example("klik-router")
     return answer | {"settings": answer["settings"] | {"optimizer": {"enabled": True, "runs": 1}}}, code
+
+
+def test_a_compiler_that_the_system_stops_says_nothing_about_the_answer(tmp_path, monkeypatch):
+    """Too little memory here, or limits that cannot be set. Until the evening of December 27, 2026 a right answer got 0 for the first at once."""
+    answer, code = example("truebit")
+    (fake := tmp_path / "solc").write_text("#!/bin/sh\nkill -9 $$\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(compiling, "compiler", lambda version: str(fake))
+    with pytest.raises(Killed):
+        judge(answer, code)
+
+    def box():
+        raise ValueError("not allowed to raise maximum limit")
+    monkeypatch.setattr(compiling, "_box", box)
+    with pytest.raises(Trouble) as problem:
+        judge(answer, code)
+    assert not isinstance(problem.value, Killed)
 
 
 def test_a_check_that_takes_too_long_is_stopped_with_all_it_started(tmp_path, monkeypatch):

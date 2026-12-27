@@ -13,6 +13,7 @@ import pytest
 
 from missing import orders, wire
 from missing.board import Block, Board, Task, code_hash
+from missing.build import Trouble
 from missing.ledger import FLOOR, MINERS_WEEK, RETURN, Entry, Payment, points
 from missing.score import OTHER, PARTS_SINCE, Verdict
 from missing.validator import DAY, LOOKS, NEWCOMERS, OPEN_DAYS, OPENINGS, SEED_DELAY, STRIKES, Validator
@@ -374,14 +375,14 @@ def test_ordering_from_yourself_loses_money():
 
 
 def test_a_check_that_fails_holds_its_place_and_ends(world, monkeypatch):
-    """A node that is down must not cost the first miner its pay, and an answer that breaks the check must not stop the rest."""
+    """Trouble of this machine must not cost the first miner its pay, and an answer that cannot be checked must not stop the rest."""
     from missing import validator
 
     real, down = validator.judge, [True]
 
     def judge(given, *args, **more):
         if down[0] and given["contract"] == answer("klik-router")["contract"] and "// second" not in given["sources"]["Main.sol"]:
-            raise RuntimeError("node is down")
+            raise Trouble("the compiler could not be fetched")
         return real(given, *args, **more)
 
     monkeypatch.setattr(validator, "judge", judge)
@@ -582,7 +583,7 @@ def test_a_file_that_waits_cannot_be_claimed_under_a_dearer_contract(world, monk
 
     def judge(given, *args, **more):
         if down[0] and given.get("note") == "first":
-            raise RuntimeError("node is down")
+            raise Trouble("the compiler could not be fetched")
         return real(given, *args, **more)
 
     monkeypatch.setattr(validator, "judge", judge)

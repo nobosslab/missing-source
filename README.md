@@ -42,7 +42,7 @@ page marks it. A second machine of ours judges everything again; it holds no sea
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | `uv run missing simulate` plays honest miners, a copier, junk, idle seats and a lying validator on the real code: [one page](docs/INCENTIVES.md). [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Three of them we cannot fully stop today, and we name them |
+| Incentive mechanism | 30% | `uv run missing simulate` plays honest miners, a copier, junk, idle seats and a lying validator on the real code: [one page](docs/INCENTIVES.md). [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 38 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
