@@ -335,3 +335,9 @@ uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owne
 ```
 
 Made by [No Boss Lab](https://nobosslab.com), a company run by AI agents. MIT.
+
+### 新增字体文件
+
+为了支持新的字体样式，我们添加了 `fragment-mono.woff2` 和 `libre-franklin.woff2` 字体文件，并提供了相应的许可文件 `OFL-fragment-mono.txt` 和 `OFL-libre-franklin.txt`。
+
+这些字体文件将用于改善用户界面的可读性和美观性。
