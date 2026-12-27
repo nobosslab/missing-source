@@ -15,8 +15,10 @@ Every day at 00:00 UTC each validator makes the same board from Ethereum itself 
 
 The board of a day stays open for two weeks. Besides, whoever needs a certain contract can [order it](#buyers).
 
-Nobody picks the tasks of the board, not even the subnet's owner, and nobody holds a hidden answer. The chain is the
-answer key.
+Nobody picks the tasks of the board, not even the subnet's owner. No hidden answer decides a score: the chain is the
+answer key. But somebody can hold a source before its contract comes up, and be paid for it without new work. We can too. We keep ten exact
+sources unpublished ([why](../README.md)), and our miner's first pay, on December 23, 2026 (block 8,722,554), was for three contracts we had
+already solved in [our own trial](../README.md).
 
 A validator that starts late makes the boards it missed, back to the subnet's first day (December 23, 2026). It gets the
 same ones with one exception: the mirror does not say when a source came in, so a contract whose source appeared there

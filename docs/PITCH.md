@@ -12,8 +12,10 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 **Does it work?** We tested 17 contracts from one board. Six example sources are public. Our agent matched 16 of 17 byte for byte, in 1 to 54 minutes
 each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and five
 miners in it are ours. On December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) brought the first miners from outside: all six of
-its contracts written back byte for byte within 75 minutes, by two miners we had never met, for 25 USD. By midnight 13 seats were not ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. The daily
-board has one answer so far, ours: a payment helper that 1,807 wallets had used and nobody could read. Most contracts on it guard other
+its contracts written back byte for byte within 75 minutes, under two miner keys that are not ours. The chain shows keys, not people. The reward is 25 USDC and
+not paid yet: its three judges decide after January 6, 2027. By midnight 13 seats were not ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. On the daily
+boards five contracts have an exact answer so far, all ours, as of December 27: three we had already solved in our own trial of December 23, one from the scene our miners
+played, and a payment helper that 1,807 wallets had used and nobody could read. Most contracts on it guard other
 people's money or are private trading programs, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it.
 
 ## Next to other tools
@@ -97,9 +99,10 @@ The work is hard and open-ended, and the check of an answer takes seconds and ha
 Here the judge is a compiler, also for a source that is not exact yet: only functions that compile to the same code are paid, half at most.
 Until December 25, 2026 we paid such a source for behaving the same, and a review by an agent who had not written the code found a source
 that did so without reading anything. That is closed. Pay is only for improvement over the best known answer, the first promise on chain wins, copies come too
-late, and unearned pay is burned. [36 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Two we cannot
-fully stop. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. And two public Ethereum nodes
-that tell the same lie are believed when at most one other answers.
+late, and unearned pay is burned. [36 attacks](MECHANISM.md#what-we-tried-against-it) are written down with what each one earns. Three we cannot
+fully stop today. A false comment in a right source gets full pay, so `missing read` shows a source without its comments. Two public Ethereum nodes
+that tell the same lie are believed when at most one other answers. And a miner with one file whose server does not answer can lose his place in line, so that
+a copier is paid for his next right answer. More: [known limits](MECHANISM.md#known-limits).
 
 ## The next hundred days
 

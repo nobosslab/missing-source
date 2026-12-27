@@ -20,7 +20,7 @@ it got and why.
 
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
 program, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it. Where an answer can hurt
-nobody, we give it. The first was a [payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82) from the board of December 25, 2026: 1,807 wallets had sent about 450 ETH through a program
+nobody, we give it. One is a [payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82) from the board of December 25, 2026: 1,807 wallets had sent about 450 ETH through a program
 nobody could read. Its source shows no fee and no owner, but also that ETH sent to it plainly can never come out again.
 Besides, we order contracts whose makers or users asked in public for help with their source, and hand those in,
 one a day at most. A second agent of ours clears every answer first. The first order, on December 24, 2026, is a "trading bot" from a video:
@@ -31,8 +31,8 @@ address. The second is a program that lost 27.349 WETH in July 2024. Its source 
 **On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner
 visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. One validator and five
 miners are ours. **The first exact answer of a miner who is not us** was promised in block [8,740,703][b4] on December 25, 2026, 19 minutes
-after we had put up [a bounty](#bounty). An hour and a quarter after the bounty two outside miners had solved all six of its contracts, byte for
-byte, and by midnight outside miners had taken 13 seats. They came because we pay, until January 6, 2027. The live page marks everybody who is not ours.
+after we had put up [a bounty](#bounty). An hour and a quarter after the bounty two miner keys that are not ours had solved all six of its contracts, byte for
+byte. The chain shows keys, not people, and by midnight outside miners had taken 13 seats. They came because we pay, until January 6, 2027. The live page marks everybody who is not ours.
 Three of the miners once played a scene with one contract, a near miss, a cheat and a copycat, to show what the rules do; the live
 page marks it. A second machine of ours judges everything again; it holds no seat.
 
@@ -42,7 +42,7 @@ page marks it. A second machine of ours judges everything again; it holds no sea
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | `uv run missing simulate` plays honest miners, a copier, junk, idle seats and a lying validator on the real code: [one page](docs/INCENTIVES.md). [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
+| Incentive mechanism | 30% | `uv run missing simulate` plays honest miners, a copier, junk, idle seats and a lying validator on the real code: [one page](docs/INCENTIVES.md). [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Three of them we cannot fully stop today, and we name them |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
