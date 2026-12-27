@@ -129,22 +129,15 @@ def late_validator(world, tmp_path):
     return world.look(books=fresh)[0]
 
 
-def test_a_flood_of_junk_is_cut_short_and_the_next_miner_is_paid(world):
-    """A miner whose last five answers were useless waits a day. Nobody else waits with it."""
+def test_a_flood_of_junk_costs_the_next_miner_nothing(world):
+    """What a flood may cost the validator: test_settle.py."""
     junk = [{"address": answer("truebit")["address"], "sources": {}, "n": i} for i in range(30)]
     world.publish(world.chain.promise("anna", world.files, world.url, junk))
     world.chain.now += 5
     world.publish(world.chain.promise("boris", world.files, world.url, [answer("klik-router")]))
-
-    def judged(books):
-        return [v["hotkey"] for v in books.verdicts].count("anna")
-
     weights, books = world.look()
-    assert weights == {0: 1 - 15 / FLOOR, 2: 15 / FLOOR}
-    assert judged(books) == STRIKES
-    assert judged(world.look()[1]) == STRIKES  # minutes later nothing more is read from her
-    assert judged(world.look(DAY)[1]) == STRIKES + 1  # the next day one more, and again a day of waiting
-    assert judged(world.look()[1]) == STRIKES + 1
+    assert weights == {0: 1 - 15 / FLOOR, 2: 15 / FLOOR} and books.strikes["anna"][0] == 30
+    assert world.look()[0] == weights
 
 
 def test_a_validator_who_starts_late_comes_to_the_same_result(world, tmp_path):
@@ -581,6 +574,56 @@ def test_naming_somebody_elses_file_under_another_contract_does_not_remove_it(wo
     assert weights == {0: 1 - 30 / FLOOR, 1: 30 / FLOOR} and books.strikes["boris"][0] == 1
 
 
+def test_a_file_that_waits_cannot_be_claimed_under_a_dearer_contract(world, monkeypatch):
+    """Anna's exact answer for the cheap contract waits behind one that no node can check yet. Boris names her file for the dear one."""
+    from missing import validator
+
+    real, down, good = validator.judge, [True], answer("fake-usdc")
+
+    def judge(given, *args, **more):
+        if down[0] and given.get("note") == "first":
+            raise RuntimeError("node is down")
+        return real(given, *args, **more)
+
+    monkeypatch.setattr(validator, "judge", judge)
+    world.publish(world.chain.promise("clara", world.files, world.url, [variant("fake-usdc", "first")]))
+    world.chain.now += 1
+    world.publish(world.chain.promise("anna", world.files, world.url, [good]))
+    world.chain.now += 1
+    listing = wire.pack({"hotkey": "boris", "before": None, "answers": [
+        {"address": answer("truebit")["address"].lower(), "sha256": wire.digest(wire.pack(good))}]})
+    world.chain.promised.add((world.chain.now, "boris", wire.digest(listing)))
+    world.chain.notes["boris"] = Thing(data=wire.Note(wire.digest(listing), world.url).text(), block=world.chain.now)
+    world.publish([listing])
+    weights, books = world.look()
+    assert weights == {0: 1.0} and not books.ledger.payments and books.strikes["boris"][0] == 1
+    down[0] = False
+    monkeypatch.setattr(validator, "judge", lambda given, *args, **more: Verdict(0.0, why="junk") if given.get("note") == "first" else real(given, *args, **more))
+    weights, books = world.look()
+    assert weights == {0: 1 - 5 / FLOOR, 1: 5 / FLOOR} and books.ledger.best == {good["address"].lower(): 1.0}
+
+
+def test_an_older_ledger_keeps_its_checks_unless_the_file_was_named_for_two_contracts(world):
+    """Until December 27, 2026 a check was kept by its file alone. Named for two contracts, nobody can tell which one was
+    meant, so the file is looked at again. What was settled stays."""
+    from missing.validator import Books
+
+    one, two = (answer(n)["address"].lower() for n in ("truebit", "fake-usdc"))
+    entries = [Entry(1000, "anna", 0, one, "a" * 64), Entry(1000, "clara", 0, one, "a" * 64),
+               Entry(1001, "anna", 1, two, "b" * 64), Entry(1002, "boris", 0, one, "b" * 64)]
+    seen = {"long": False, "seed": None, "seconds": 1.0, **Verdict(1.0, exact=True, why="the same program").as_dict()}
+    books = Books(world.books)
+    books.entries = {Validator.key(e): e for e in entries}
+    books.looked, books.trouble = {"a" * 64: seen, "b" * 64: seen}, {"a" * 64: [2, 5], "b" * 64: [1, 5]}
+    books.ledger.payments, books.ledger.settled = [Payment(900, "clara", "0x1", "c" * 64, 1.0, 2.0)], {"c" * 64}
+    books.save()
+    again = Books(world.books)
+    assert again.looked == {"a" * 64 + one: seen} and again.trouble == {"a" * 64 + one: [2, 5]}
+    assert again.ledger == books.ledger and again.entries == books.entries
+    again.save()
+    assert Books(world.books).looked == again.looked  # and once is enough
+
+
 def test_a_file_made_to_break_the_reader_stops_nobody(world):
     deep = b"[" * 100_000
     world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
@@ -706,6 +749,26 @@ def test_who_has_paid_nobody_yet_sends_nothing_without_the_boards(world, monkeyp
     monkeypatch.setattr(module, "FIRST_DAY", datetime.date(2020, 1, 1))
     with pytest.raises(module.NoBoard):
         asyncio.run(Validator(2, "", None, world.books, local=True, say=lambda _: None).round(world.chain))
+
+
+@pytest.mark.parametrize("owner", ["owner", "boris"])
+def test_a_seat_that_changes_hands_during_a_round_does_not_inherit_the_pay(world, owner):
+    """Looking takes minutes, and a weight goes to a seat, not to a name. When Anna has lost hers meanwhile, the newcomer in it
+    gets nothing. The same when the subnet has another owner by then."""
+    plain, reads = world.chain.metagraph, []
+
+    async def metagraph(netuid):
+        graph = await plain(netuid)
+        reads.append(1)
+        if len(reads) > 1:
+            graph.neurons[1].hotkey, graph.owner_hotkey = "newcomer", owner
+        return graph
+
+    world.publish(world.chain.promise("anna", world.files, world.url, [answer("truebit")]))
+    world.chain.metagraph = metagraph
+    weights, books = world.look()
+    assert [p.hotkey for p in books.ledger.payments] == ["anna"]
+    assert weights == {{"owner": 0, "boris": 2}[owner]: 1.0}
 
 
 def test_weights_held_back_by_the_rate_limit_wait_for_the_next_round(tmp_path, monkeypatch):

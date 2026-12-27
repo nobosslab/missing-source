@@ -50,7 +50,7 @@ OPENINGS = 5  # contracts looked up for buyers at a time, the largest orders fir
 AGAIN = 150  # blocks until a contract is looked up again that could not be read
 WAITS = [25, 75, 150, 300, 600]  # blocks until the next try when the check itself failed; after the last one the answer gets 0
 SINGLE = 600  # seconds until the other Ethereum nodes are asked again when only one had answered
-STRIKES = 5  # useless answers in a row, after which a miner waits a day
+STRIKES = 5  # useless answers in a row, after which a miner's files are looked at last for a day
 DAY = 7200
 OPEN_DAYS = 14
 FIRST_DAY = datetime.date(2026, 12, 23)  # the subnet opened (763 on the test network); no board is older
@@ -73,8 +73,9 @@ class Books:
         self.entries: dict[str, Entry] = {}
         self.notes: dict[str, list[str]] = {}  # hotkey -> [digest of its list, where its files are]
         self.strikes: dict[str, list[int]] = {}  # hotkey -> [useless answers in a row, block it waits for]
-        self.trouble: dict[str, list[int]] = {}  # digest -> [failed checks, block to wait for]
-        self.looked: dict[str, dict] = {}  # digest -> what the look said, until it is settled
+        # Both by file AND contract (`about`): what is known of a file under one contract says nothing about it under another.
+        self.trouble: dict[str, list[int]] = {}  # about -> [failed checks, block to wait for]
+        self.looked: dict[str, dict] = {}  # about -> what the look said, until it is settled
         self.spent: dict[str, list[float]] = {}  # hotkey -> seconds of looks and of long checks today
         self.spent_on = 0  # which day that was, in blocks
         self.verdicts: list[dict] = []
@@ -87,6 +88,25 @@ class Books:
             self.entries = {e["digest"] + e["hotkey"]: Entry(**e) for e in kept["entries"]}
             for name in ("notes", "strikes", "trouble", "looked", "spent", "spent_on", "verdicts", "orders", "read_to", "behind"):
                 setattr(self, name, kept.get(name, getattr(self, name)))
+            self.looked, self.trouble = self.by_contract(self.looked), self.by_contract(self.trouble)
+
+    @staticmethod
+    def about(entry: Entry) -> str:
+        return entry.digest + entry.contract
+
+    def by_contract(self, kept: dict) -> dict:
+        """Until December 27, 2026 the file alone was the key. When all who named the file named one contract, it was that one.
+        Otherwise nobody can tell any more, and the file is looked at again."""
+        named = defaultdict(set)
+        for entry in self.entries.values():
+            named[entry.digest].add(self.about(entry))
+        new = {}
+        for key, value in kept.items():
+            if len(key) > 64:
+                new[key] = value
+            elif len(named[key]) == 1:
+                new[min(named[key])] = value
+        return new
 
     def save(self) -> None:
         if self.file is None:  # an audit starts empty and never changes a validator's ledger
@@ -173,7 +193,7 @@ class Validator:
                     tasks[task.address] = replace(task, worth=there[0].worth if there else 0.0), block, order["block"]
         # A contract closes with the last board or order that names it, but what was looked at before is still settled.
         waits = {e.contract for e in list(self.books.entries.values())
-                 if e.digest in self.books.looked and self.books.ledger.best.get(e.contract, 0) < 1}
+                 if self.books.about(e) in self.books.looked and self.books.ledger.best.get(e.contract, 0) < 1}
         self.tasks = {contract: task for contract, task in self.tasks.items() if contract in waits} | tasks
         for contract, (task, *_) in tasks.items():
             self.books.ledger.worth[contract] = task.worth + sum(points(o["alpha"]) for o in self.fresh_orders() if self.meant(o) == contract)
@@ -373,18 +393,23 @@ class Validator:
 
     def lines(self, now: int, *, all_of_them: bool = False) -> dict[str, list[Entry]]:
         """The answers that wait for each contract, the oldest promise first, up to the first exact one. No place in line
-        has: a file that is not published, a miner who has to wait a day, and what goes beyond LOOKS or CHECKS, or one
-        miner could stand in front of everybody. `all_of_them` names these too, except for the miner who has to wait."""
+        has: a file that is not published, and what goes beyond LOOKS or CHECKS, or one miner could stand in front of everybody.
+        `all_of_them` names these too. Five useless answers in a row cost no place, because the files are public by then and
+        whoever copies one would be paid for it. Only a long check, which takes minutes, has to wait a day then, and a file on
+        which the check failed holds no place, because it is tried again for hours."""
         books, lines, checks, full = self.books, defaultdict(list), Counter(), set()
         for entry in sorted(books.entries.values()):
-            contract, seen, (strikes, until) = entry.contract, books.looked.get(entry.digest), books.strikes.get(entry.hotkey, (0, 0))
+            contract, seen = entry.contract, books.looked.get(books.about(entry))
             if contract not in self.tasks or contract in full or entry.digest in books.ledger.settled \
-                    or entry.block + SEED_DELAY > now or books.ledger.best.get(contract, 0) >= 1 or (strikes >= STRIKES and now < until):
+                    or entry.block + SEED_DELAY > now or books.ledger.best.get(contract, 0) >= 1:
                 continue
             if seen and seen["long"]:
+                if self.last_in_turn(entry.hotkey, now):
+                    continue
                 checks[entry.hotkey] += 1
             holds = checks[entry.hotkey] <= CHECKS if seen else \
-                self.key(entry) not in self.absent and self.used(entry.hotkey)[0] < LOOKS
+                self.key(entry) not in self.absent and self.used(entry.hotkey)[0] < LOOKS \
+                and not (books.trouble.get(books.about(entry), (0, 0))[0] and self.last_in_turn(entry.hotkey, now))
             if holds or all_of_them:
                 lines[contract].append(entry)
                 if seen and seen["score"] >= 1:
@@ -407,13 +432,15 @@ class Validator:
         proven, taken, seen = self.proven(), Counter(), set()
         while True:
             start = time.monotonic()
-            todo = [e for line in self.lines(now, all_of_them=True).values() for e in line if e.digest not in self.books.looked
-                    and self.key(e) not in seen and self.books.trouble.get(e.digest, (0, 0))[1] <= now]
+            todo = [e for line in self.lines(now, all_of_them=True).values() for e in line if self.books.about(e) not in self.books.looked
+                    and self.key(e) not in seen and self.books.trouble.get(self.books.about(e), (0, 0))[1] <= now
+                    and not (self.used(e.hotkey)[0] >= LOOKS and self.last_in_turn(e.hotkey, now))]
             in_time = [e for e in todo if (taken[True] < PROVEN if e.hotkey in proven else taken[False] < NEWCOMERS)]
             if not in_time:
                 self.hurry = any(self.key(e) not in self.absent for e in todo)
                 return
-            entry = min(in_time, key=lambda e: (self.used(e.hotkey)[0], e))
+            # Who has used up LOOKS holds no place, so nobody waits for him: he comes after those who do.
+            entry = min(in_time, key=lambda e: (self.used(e.hotkey)[0] >= LOOKS, self.last_in_turn(e.hotkey, now), self.used(e.hotkey)[0], e))
             seen.add(self.key(entry))
             began, seed = time.monotonic(), None
             if await self.is_old(chain, entry.block):
@@ -460,25 +487,31 @@ class Validator:
         return True
 
     def decide(self, entry: Entry, seed: str | None, started: float, verdict: Verdict, long: bool = False) -> None:
-        self.books.trouble.pop(entry.digest, None)
-        self.books.looked[entry.digest] = {"long": long, "seed": seed, "seconds": round(time.time() - started, 1), **verdict.as_dict()}
+        self.books.trouble.pop(self.books.about(entry), None)
+        self.books.looked[self.books.about(entry)] = {"long": long, "seed": seed, "seconds": round(time.time() - started, 1), **verdict.as_dict()}
         if single := self.hashes.get(entry.contract, ("", 0.0, ""))[2]:
-            self.books.looked[entry.digest]["unchecked"] = f"only {single} confirmed the contract's code"
+            self.books.looked[self.books.about(entry)]["unchecked"] = f"only {single} confirmed the contract's code"
 
     def failed(self, entry: Entry, seed: str | None, problem: Exception, now: int) -> None:
         """A node that is down, or an answer made to break the check. It is tried again and keeps its place until then. Where the
         nodes are silent about the contract's code or differ, the answer is not to blame, and it is tried as often as it takes."""
-        tried = self.books.trouble.get(entry.digest, [0, 0])[0]
+        tried = self.books.trouble.get(self.books.about(entry), [0, 0])[0]
         self.say(f"{entry.hotkey[:8]} {entry.contract[:10]}: could not be checked ({str(problem)[:400 if isinstance(problem, Unsettled) else 120]})")
         if isinstance(problem, Unsettled):
-            self.books.trouble[entry.digest] = [tried, now + WAITS[0]]
+            self.books.trouble[self.books.about(entry)] = [tried, now + WAITS[0]]
         elif tried < len(WAITS):
-            self.books.trouble[entry.digest] = [tried + 1, now + WAITS[tried]]
+            self.books.trouble[self.books.about(entry)] = [tried + 1, now + WAITS[tried]]
         else:
             self.decide(entry, seed, time.time(), Verdict(0.0, why=f"could not be checked {tried + 1} times"))
 
     def strike(self, hotkey: str, now: int) -> None:
         self.books.strikes[hotkey] = [self.books.strikes.get(hotkey, (0, 0))[0] + 1, now + DAY]
+
+    def last_in_turn(self, hotkey: str, now: int) -> bool:
+        """After STRIKES useless answers in a row, for a day: this miner's files are looked at when nobody else's are left, and
+        no longer than LOOKS."""
+        strikes, until = self.books.strikes.get(hotkey, (0, 0))
+        return strikes >= STRIKES and now < until
 
     def settle(self, now: int) -> None:
         """Pay what is decided, from the front of each line. Afterwards others may have moved up, so it starts again."""
@@ -487,7 +520,7 @@ class Validator:
             settled = False
             for contract, line in self.lines(now).items():
                 for entry in line:
-                    seen = books.looked.get(entry.digest)
+                    seen = books.looked.get(books.about(entry))
                     # Where the best answer has as much as a program can get that is not the same, no long check is needed.
                     if not seen or (seen["long"] and books.ledger.best.get(contract, 0) < INEXACT):
                         break
@@ -496,7 +529,7 @@ class Validator:
         books.save()
 
     def close(self, entry: Entry, now: int) -> None:
-        verdict = self.books.looked.pop(entry.digest)
+        verdict = self.books.looked.pop(self.books.about(entry))
         del verdict["long"]
         gained = self.books.ledger.settle(entry, verdict["score"], self.worth(entry))
         if gained:
@@ -514,7 +547,7 @@ class Validator:
         trial = Ledger(self.books.ledger.worth, dict(self.books.ledger.best))
         for line in self.lines(now).values():
             for entry in line:
-                seen = self.books.looked.get(entry.digest)
+                seen = self.books.looked.get(self.books.about(entry))
                 if not seen:
                     break
                 if not seen["long"]:
@@ -530,9 +563,9 @@ class Validator:
             taken[hotkey in proven] += seconds
         found = []
         for line in self.lines(now).values():
-            seen = [self.books.looked.get(e.digest) for e in line]
+            seen = [self.books.looked.get(self.books.about(e)) for e in line]
             first = next((i for i, s in enumerate(seen) if not s or s["long"]), None)
-            if first is not None and seen[first] and self.books.trouble.get(line[first].digest, (0, 0))[1] <= now:
+            if first is not None and seen[first] and self.books.trouble.get(self.books.about(line[first]), (0, 0))[1] <= now:
                 found.append((min((taken[e.hotkey in proven], self.used(e.hotkey)[1]) for e in line[first:]), line[first]))
         return min(found)[1] if found else None
 
@@ -570,7 +603,7 @@ class Validator:
         if self.books.spent_on != now // DAY:
             self.books.spent, self.books.spent_on = {}, now // DAY
         graph = snapshot[1] if snapshot else await chain.subnets.metagraph(self.netuid)
-        members = {n.hotkey: n for n in graph.neurons}
+        members = [n.hotkey for n in graph.neurons]
         notes = await asyncio.gather(*(
             chain.identity.channel_commitment(netuid=self.netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
             for hotkey in members))
@@ -591,11 +624,13 @@ class Validator:
             await self.read_notes(chain, {h: (n.data, n.block) for h, n in zip(members, notes) if n})
             await self.look_through(chain, now)
             self.settle(now)
-        shares, unearned = self.books.ledger.weights(now, set(members), ahead=self.ahead(now))
-        owner = graph.owner_hotkey if snapshot else (await chain.subnets.metagraph(self.netuid)).owner_hotkey
-        weights = {members[h].uid: share for h, share in shares.items() if h != owner}
+        if not snapshot:  # looking took minutes, and a weight goes to a seat. Whoever sits there now gets only his own pay
+            graph = await chain.subnets.metagraph(self.netuid)
+        seats, owner = {n.hotkey: n.uid for n in graph.neurons}, graph.owner_hotkey
+        shares, _ = self.books.ledger.weights(now, set(seats), ahead=self.ahead(now))
+        weights = {seats[h]: share for h, share in shares.items() if h != owner}
         # What nobody earned goes to the owner's uid, where the chain burns it.
-        weights[members[owner].uid] = max(0.0, 1.0 - sum(weights.values()))
+        weights[seats[owner]] = max(0.0, 1.0 - sum(weights.values()))
         return weights
 
     async def run(self, every: float = 120.0, rounds: int | None = None, dry: bool = False) -> None:

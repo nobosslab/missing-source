@@ -1,7 +1,7 @@
 # The incentive mechanism
 
 One sentence: a miner is paid for how much closer the best known source of a contract gets to the program
-on the chain, and for nothing else.
+on the chain, and for nothing else. Who earns what when somebody copies, sits on seats, sends junk or lies: [one command](INCENTIVES.md).
 
 ## What is asked
 
@@ -78,7 +78,8 @@ keep their verdict. The quick audit uses those two scores. Keep the old check in
     points = worth × (new score − best score before)
 
 - The sum over one contract is at most its worth, however many answers there are and whoever sends them.
-- Weight of a miner = its points of the last 7 days / max(all points, 500).
+- Weight of a miner = its points of the last 7 days / max(all points, 500). It goes to the seat that the miner holds when the weights are
+  sent. Whoever has lost his seat gets nothing, and neither does the next one in it.
 - The part nobody earned goes to the owner's uid, where the chain burns it. A quiet week makes the coin scarcer, it
   does not make somebody rich.
 
@@ -97,8 +98,9 @@ compare. So a validator looks at everything new, then sends weights.
 - The answers for one contract stand in a line, the oldest promise first.
 - Miners take turns: who used the least time today is next. All who have not earned a point yet share 120 seconds of a
   round, all others 300.
-- A miner's unseen answers hold their places for 600 seconds of looks a day. Five answers in a row without pay, and the miner
-  waits a day.
+- A miner's unseen answers hold their places for 600 seconds of looks a day. After five answers in a row without pay
+  a miner's files are looked at last for a day, and for about those 600 seconds. They keep their places, except a file on which the
+  check itself fails.
 - Only for inexact answers from before December 26, 2026: they need the old check, which takes minutes. It has the time between two rounds.
   Meanwhile the answer keeps its place, and an exact one behind it is paid at once as if the first were worth nothing. At most ten
   of one miner hold a place that way, and a check ends after 30 minutes.
@@ -158,7 +160,7 @@ subnet coins on the main network that day (0.0039 TAO). On the test network it i
 | promise early, publish late | the promise holds no place once somebody else is paid | `test_round.py` |
 | change the file after the promise | 0, its name no longer fits | `test_wire.py` |
 | point to another miner's list | 0, the hotkey is inside the list | `test_wire.py` |
-| name another miner's file under a wrong contract, to have it thrown out | 0, and only your own entry goes | `test_round.py` |
+| name another miner's file under a wrong contract, to have it thrown out or to be paid for it there | 0, and only your own entry goes. **Until December 27, 2026 it was paid while the file waited**, see [below](#found-on-december-27) | `test_round.py`, `test_season.py` |
 | **a source that carries the bytecode as data and runs it** | 0. **Until December 25, 2026 it was paid, about 5% of a board's worth**, see [above](#how-one-answer-is-scored) | `test_parts.py` |
 | wrap the bytecode into a source and deploy it from there, or forward all calls to a copy of the original | 0: no function is equal | `test_parts.py`, `test_attacks.py` |
 | store the original's code as data and jump into it, with one line of assembly | 0: every instruction there is equal, but the compiler did not make it from the source | `test_parts.py` |
@@ -185,6 +187,13 @@ Writing these tests showed faults that were open until December 24, 2026: a deep
 everybody, naming another miner's file under a wrong contract removed that miner's answer, and one answer that was not
 exact held up all weights for up to 25 minutes. They are repaired, and nothing that was paid changed: all six verdicts were
 judged again from saved state with the same scores and points.
+
+<a id="found-on-december-27"></a>
+**Found on December 27, 2026**, by a review of our own code ([what the first one was worth](INCENTIVES.md#what-it-found)): a file that waited behind another answer could be
+claimed under a dearer contract, and its author got nothing. Five useless answers in a row cost a miner his place for a day, so a copier
+could be paid for his next right one. A
+seat that changed hands during a round could get the pay of the miner before. The quick audit took over a score that no rule allows. All four are
+repaired, each with a test that fails on the old code. Nobody had used the first two, and all 16 verdicts kept their scores and points.
 
 ## Planting your own contract
 
@@ -310,6 +319,12 @@ reader may not be a friend. So:
     asked first for the blocks.
 - An order that names a proxy counts when a validator has looked it up. If the public nodes refuse one validator for half an hour, it
   can pay an answer from that time without the order.
+- A miner whose files took 600 seconds of checking in a day can be overtaken with what he hands in after that. An exact file takes a second or
+  two, so this needs hundreds of them, or a few slow ones. **One file whose server does not answer is enough**, because it is asked for again
+  in every round: after two to five hours his next right answer can be paid to whoever copied it. A validator that starts late reads two weeks
+  at once, and there it can happen sooner.
+- A file on which the check itself fails is tried six times, and holds up its contract for about four hours. A new seat can do so about five
+  times in a row before its files count as useless.
 - One new miner can hold up others by about ten minutes a day, and each further registered seat by as much. A seat costs
   a registration.
 - A source published somewhere other than the explorers, for example in a repository, is still paid for once. Buyers get what

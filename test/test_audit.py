@@ -9,7 +9,7 @@ from test_round import WORTH, answer, anywhere, world  # noqa: F401 (two are fix
 
 from missing import audit as audit_
 from missing.board import Block, Board, Task
-from missing.ledger import points
+from missing.ledger import FLOOR, points
 from missing.score import Verdict
 
 NOON = datetime.datetime(2026, 12, 24, 12, tzinfo=datetime.timezone.utc)
@@ -123,6 +123,22 @@ def test_an_answer_that_is_not_exact_is_named_as_not_repeated(world, site):  # n
     good, text = site.audit()
     assert good and "2 same, 0 differ, 1 not repeated" in text and "compiled: not exact" in text and "exact, 4.00 points" in text
     assert "One answer from before December 26 is not the program on Ethereum" in text
+
+
+@pytest.mark.parametrize("score", [0.51, 3.0, -0.1, float("nan")])
+def test_a_published_score_no_inexact_answer_can_have_is_not_borrowed(world, site, score):  # noqa: F811
+    other = answer("fake-usdc")
+    other["settings"]["optimizer"] = {"enabled": True, "runs": 7}
+    world.publish(world.chain.promise("anna", world.files, world.url, [other]))
+
+    def claim(book):
+        book["verdicts"][0].update(score=score, exact=False, points=5 * score, why="2 functions agreed, 0 did not, in 9 calls")
+        paid = 5 * score / FLOOR if score > 0 else 0
+        site.state.sent = {0: 1 - paid, 1: paid}
+
+    site.publish(claim)
+    good, text = site.audit()
+    assert not good and "0 not repeated" in text and "score" in next(line for line in text.splitlines() if line.startswith("differs"))
 
 
 def test_an_inexact_answer_from_december_26_on_is_repeated_like_every_other(world, site):  # noqa: F811

@@ -305,6 +305,15 @@ def doctor(args) -> None:
     start.doctor(args)
 
 
+def simulate(args) -> None:
+    from . import season  # it brings the whole validator along
+
+    if not 100 <= args.rounds <= 1000:  # after two weeks the first contracts would have closed
+        raise SystemExit("--rounds takes 100 to 1000")
+    if not season.run(args.rounds, args.seed, progress=lambda text: print(f"  … {text}", file=sys.stderr, flush=True)):
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="missing", description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/code"))
@@ -376,6 +385,10 @@ def main() -> None:
     nine.add_argument("--network", default="test")
     nine.add_argument("--netuid", default=763, type=int)
     nine.set_defaults(run=doctor)
+    ten = todo.add_parser("simulate", help="two weeks of honest miners, a copier, junk, idle seats and a lying validator, without a network")
+    ten.add_argument("--rounds", type=int, default=1000)
+    ten.add_argument("--seed", type=int, default=2026, help="another number makes other contracts, prices and moments")
+    ten.set_defaults(run=simulate)
     for each in (one, two, seven, eight):
         each.add_argument("--offline", action="store_true", help="use a local file, cached code and names, and installed solc only")
     args = parser.parse_args()

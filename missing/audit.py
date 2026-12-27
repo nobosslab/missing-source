@@ -23,7 +23,7 @@ from bittensor.intents.weights import normalize
 from . import orders, wire
 from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
-from .score import Verdict
+from .score import INEXACT, Verdict
 from .validator import DAY, FIRST_DAY, OPEN_DAYS, PUBLISHED, SEED_DELAY, Validator
 from .witness import Differ
 
@@ -154,10 +154,10 @@ class Auditor(Validator):
 
     def decide(self, entry, seed: str, started: float, verdict: Verdict, long: bool = False) -> None:
         """An old answer that is not exact needs the long check. Without --slow the score we published stands in for it, and
-        where we published none the answer waits."""
+        where we published none, or one that no inexact answer can get, the answer waits."""
         said, key = self.said.get((entry.digest, entry.hotkey)), (entry.digest, entry.hotkey)
         self.say(f"judged the answer of block {entry.block:,} for {entry.contract[:10]} again")
-        if long and not self.slow and said and said["score"] is not None:
+        if long and not self.slow and said and said["score"] is not None and (said["exact"] or 0 <= said["score"] <= INEXACT):
             long = False
             if not said["exact"]:  # one that we called exact and is not is wrong, whatever a long check would say
                 self.leaned.add(key)
@@ -165,7 +165,7 @@ class Auditor(Validator):
         super().decide(entry, seed, started, verdict, long)
 
     async def everything(self, chain, now: int, graph) -> None:
-        """Rounds until nothing new comes. Nobody has to wait here for a pause or for the next try. `early` is what the
+        """Rounds until nothing new comes. Nobody has to wait here for his turn or for the next try. `early` is what the
         weights rest on while the long checks still run."""
         left = TRIES
         while True:
@@ -200,7 +200,7 @@ class Auditor(Validator):
             return "not judged, solved before"
         if not self.asked(entry):
             return "not on a board"
-        if seen := self.books.looked.get(entry.digest):
+        if seen := self.books.looked.get(self.books.about(entry)):
             return "compiled: not exact" if seen["long"] else f"{'exact' if seen['exact'] else 'not exact'}, waits for an earlier one"
         return "waits"
 

@@ -42,7 +42,7 @@ page marks it. A second machine of ours judges everything again; it holds no sea
 
 | Criterion | Weight | Where to look |
 |---|---|---|
-| Incentive mechanism | 30% | [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
+| Incentive mechanism | 30% | `uv run missing simulate` plays honest miners, a copier, junk, idle seats and a lying validator on the real code: [one page](docs/INCENTIVES.md). [docs/MECHANISM.md](docs/MECHANISM.md): pay for improvement only. 36 attacks, what each of them earns, and the test. Two of them we cannot fully stop, and we name them |
 | Technical execution | 25% | [Check it yourself](#check-it-yourself): one answer, or every verdict of the subnet, without a key. The blocks above. [Tests](#test) |
 | Market relevance | 15% | [Pitch](docs/PITCH.md): other decompilers, a price per contract, the first user |
 | Suitability for Bittensor | 10% | [Why a subnet](#why-a-subnet), and why one good agent is not enough |
@@ -195,6 +195,7 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 | `missing/reading.py` | a source without the miner's comments, and which names the chain confirms |
 | `missing/witness.py` | asks several Ethereum nodes, and pays nobody while they differ |
 | `missing/audit.py` | judges everything again and compares it with what we published |
+| `missing/season.py` | two weeks with honest miners, a copier, junk, idle seats and a liar, without a network |
 | `missing/kit.py`, `names.py`, `PROMPT.md` | tools and instructions for the solver |
 
 ## Mine
@@ -264,7 +265,7 @@ The file you handed in is `data/miner/public/DIGEST.json`, packed anew, so its S
 **More answers, or a better one.** Run it again with `--add`, plus `--any` if the answer is not exact. It promises your whole list anew, and each list
 names the one before it, so an answer keeps the block of its first promise. For that it needs its own records: keep `data/miner` and always hand in from
 it, or the earlier dates can be lost. A new hand-in takes no points away. You earn the improvement over the best score for that contract.
-Even an exact match can lose points for functions hidden in assembly. Once the score reaches 1 there is nothing left to earn. After five in a row that add nothing, your answers wait a day. An answer that you change, even in a
+Even an exact match can lose points for functions hidden in assembly. Once the score reaches 1 there is nothing left to earn. After five in a row that add nothing, your files are looked at last for a day. An answer that you change, even in a
 comment, is a new answer with a new date.
 
 **5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
