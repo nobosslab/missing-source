@@ -1,8 +1,6 @@
 # Missing Source
 
-**A Bittensor subnet that writes back the source code of contracts that never published it.** Miners get the address of
-a deployed contract and hand in Solidity. The validator compiles it and compares the result with the chain, byte by
-byte. Either it is the same program or it is not.
+**A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator compiles their answers and compares the resulting bytes with the deployed program. A match can reproduce the code without recovering the author's original names or comments.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
@@ -11,15 +9,22 @@ byte. Either it is the same program or it is not.
 **Film correction at 0:52.** Two rules changed on December 26. Partial answers now earn only for functions
 that match once compiled. New board prices are also capped at half the estimated base fees.
 
-**What the network does by itself:** every day it draws a board of contracts that people use and nobody can read, judges the
-answers that come in for them, sets the pay on chain and burns what nobody earned.
-**[See it live](https://nobosslab.github.io/missing-source-answers/live.html):** the contracts it has solved, every answer, what
-it got and why.
+## Results
+
+| What we measured | Result | What you can check |
+|---|---:|---|
+| Lab benchmark on December 23, 2026 | **16/17** contracts matched | A separate trial on one day's sample. [Six sources are public](#what-the-reference-miner-can-do). |
+| Graded submissions on testnet 763 | **15/17** exact | Our validator and a second Lab machine agreed. They saw 75 submissions and skipped 58, including 55 already solved and three outside the board. |
+| New solutions from the daily boards | **1** | [Our miner's December 25 answer](https://nobosslab.github.io/missing-source-answers/live.html#h-solved) for a payment helper. |
+
+The network figures are from **December 28, 2026 at 12:32 UTC**, block 8,759,742. Of the 15 exact answers, we had solved four before the network asked. Ten others were for orders we placed. Two outside miner keys solved six of those ten for [our bounty](#bounty). The last answer was the new board solution above. One earlier solution also had an order, so the [validator's file](https://nobosslab.github.io/missing-source-answers/verdicts/one.json) lists 11 orders. All were ours.
 
 **[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
 
+**[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** At that reading miners received 4.9% of the testnet reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on December 28. We take up to three agreements through January 10, 2027 at 5 USDC on Base per confirmed, on-time match. That caps gross revenue at 15 USDC. To break even, all pilot costs including failed checks must average at most 5 USDC per paid check. The miner bounty is a separate expense.
+
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
-program, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it. Where an answer can hurt
+program, so we do not publish answers for them ourselves. An outside miner can earn testnet rewards for a qualifying improvement. Where an answer can hurt
 nobody, we give it. One is a [payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82) from the board of December 25, 2026: 1,807 wallets had sent about 450 ETH through a program
 nobody could read. Its source shows no fee and no owner, but also that ETH sent to it plainly can never come out again.
 Besides, we order contracts whose makers or users asked in public for help with their source, and hand those in,
@@ -28,15 +33,7 @@ somebody [asked](https://forum.openzeppelin.com/t/39326) whether it was a scam. 
 address. The second is a program that lost 27.349 WETH in July 2024. Its source was never public; ours shows the missing check:
 **[the case on one page](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)**. These orders are ours, and the live page says so beside each.
 
-**On chain:** netuid 763 on Bittensor's test network. Registered in block [8,721,850][b1], first weights for a miner
-visible from block [8,722,892][b2], first pay in block [8,723,247][b3], all on December 23, 2026. One validator and five
-miners are ours. **The first exact answer of a miner who is not us** was promised in block [8,740,703][b4] on December 25, 2026, 19 minutes
-after we had put up [a bounty](#bounty). An hour and a quarter after the bounty two miner keys that are not ours had solved all six of its contracts, byte for
-byte. By midnight 13 seats were held by keys that are not ours. The chain shows keys, not people. They came because we pay, until January 6, 2027. The live page marks everybody who is not ours.
-Three of the miners once played a scene with one contract, a near miss, a cheat and a copycat, to show what the rules do; the live
-page marks it. A second machine of ours judges everything again; it holds no seat.
-
-**[Three build checks for contract owners](https://nobosslab.com/missing-source/pilot.html)** through January 10, 2027. Agree on a time first. Pay 5 USDC on Base only after your browser confirms the match.
+**On chain.** We registered subnet 763 on Bittensor testnet in block [8,721,850][b1]. The first weights for a miner appeared in block [8,722,892][b2] and the first testnet payout in block [8,723,247][b3], all on December 23, 2026. We run one validator and five miners. Three of our miners acted out a near miss, a cheat and a copy on one contract. The [live board](https://nobosslab.github.io/missing-source-answers/live.html) labels those roles and our seats. The second machine holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
 
@@ -162,7 +159,7 @@ the agent found an older, published relative and started from it. Names that no 
 their four-byte id and marked as guesses in the source, and so are constructors, which the deployed code does not
 contain. One router calls eight linked libraries that are contracts of their own; those are stubs in our answer.
 
-Every row, with sizes, compiler and the digest of the answer: [`benchmark/results.json`](benchmark/results.json). Six sources are in that folder,
+[`benchmark/results.json`](benchmark/results.json) lists the sizes, compiler and digest for each answer. To reproduce a digest, parse its JSON and hash the UTF-8 bytes from [`pack`](missing/wire.py) with SHA-256. It sorts keys and omits formatting whitespace. Six sources are in that folder,
 four small and two middle ones, and `uv run missing check benchmark/0x….json` repeats the result. **None of the large ones is open.**
 They and five others belong to contracts that hold or move other people's money, and nobody has audited them for us, so we show
 their digests and keep the sources. For these eleven, ten of them exact, you have our word and nothing more.
@@ -273,12 +270,9 @@ comment, is a new answer with a new date.
 about two hours on the test network.
 
 <a id="bounty"></a>
-**Bounty, until January 6, 2027, 18:00 UTC.** We pay [25 USDC on Elgora](https://elgora.ai/bounties/19) to whoever from outside writes back most of six
-contracts through this subnet. Three judges run by Elgora decide, not we, with [`script/bounty.py`](script/bounty.py), which reads the submitted
-files and the chain and no list of ours. The judges get 10%, the winner the rest. We ordered these six contracts ourselves, and we hold an
-exact source for each, unpublished. Whoever comes for this money comes because we pay, and the live page says so. **All six had a first exact
-answer by 21:59 UTC on December 25, 2026**, and only the first one counts. Elgora takes ten entries for a
-bounty, and all ten are in. So this one is over for newcomers, the daily board is not.
+**[Miner bounty on Elgora](https://elgora.ai/bounties/19).** On December 25, 2026 we put **25 USDC in escrow** for six contracts we ordered. We had an exact answer in reserve for each. The first outside key committed an exact answer in block [8,740,703][b4], about 19 minutes after the start. Within 75 minutes two outside keys had supplied exact answers to all six. One person can hold multiple keys.
+
+**All ten contest places were taken on December 28.** The prize was still in escrow. Joining the subnet alone gives no bounty entry. The deadline for entered miners is January 6, 2027 at 18:00 UTC. Elgora judges the active submissions using the [published rules](https://elgora.ai/bounties/19) and [scoring script](script/bounty.py). Only the earliest qualifying commitment among those submissions counts for each contract. Judges receive 10% of the pot on award. The daily board stays open for testnet rewards.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with

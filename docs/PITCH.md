@@ -9,14 +9,9 @@ year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus
 
 **Product.** Give us an address, get back Solidity that compiles to the same program, with a proof that anybody can repeat in a browser.
 
-**Does it work?** We tested 17 contracts from one board. Six example sources are public. Our agent matched 16 of 17 byte for byte, in 1 to 54 minutes
-each, the largest with 15,000 instructions. The network runs on Bittensor's test network as subnet 763. One validator and five
-miners in it are ours. On December 25, 2026 [a bounty of ours](https://elgora.ai/bounties/19) brought the first miners from outside: all six of
-its contracts written back byte for byte within 75 minutes, under two miner keys that are not ours. The chain shows keys, not people. The reward is 25 USDC and
-not paid yet: its three judges decide after January 6, 2027. By midnight 13 seats were not ours. **Nobody else has paid for an answer yet.** Every order on the chain so far is ours. On the daily
-boards five contracts have an exact answer so far, all ours, as of December 27: three we had already solved in our own trial of December 23, one from the scene our miners
-played, and a payment helper that 1,807 wallets had used and nobody could read. Most contracts on it guard other
-people's money or are private trading programs, so we do not publish answers for them ourselves. A miner who is not us may, and is paid for it.
+**Does it work?** Our December 23, 2026 [benchmark](../README.md#what-the-reference-miner-can-do) matched 16 of 17 contracts from one board. Six example sources are public. Separately, on Bittensor testnet 763 at 12:32 UTC on December 28, our two machines agreed on 15 exact answers out of 17 graded submissions. We run both machines and only one sets weights. Another 58 submissions were skipped. Of the 15 matches, four were earlier solutions and ten others came from orders we placed. Just [one was new on the daily board](https://nobosslab.github.io/missing-source-answers/live.html#h-solved), a payment helper solved by our own miner.
+
+**Who supplied the answers?** Nine exact answers came from our miners. Two outside keys supplied the other six within 75 minutes of the start of [our bounty](https://elgora.ai/bounties/19). They could belong to one person. We put 25 USDC in escrow on December 25. On December 28 all ten places were taken and the prize remained in escrow. This shows supply under an incentive. We have no paid customer order to report.
 
 ## Next to other tools
 
@@ -53,7 +48,7 @@ check the answer, half for the owner, who pays the machines and the clearing of 
 
 **[Three public build checks](PILOTS.md)** for Ethereum contract owners and operators through January 10, 2027. They can come from our existing GitHub page or the demo. They get a time estimate first. We aim for 48 hours from agreement. They pay the Lab 5 USDC on Base only after confirming an exact match on compared bytes in their browser. Late, failed or unconfirmed checks bring zero. The most we can collect is 15 USDC before costs. The pilot measures willingness to pay for a reproducible build. A sale would still leave demand for paid subnet orders unproven.
 
-We will count requests, accepted jobs, on-time deliveries, customer confirmations, payments and our own costs separately. The [public record](https://nobosslab.com/missing-source/pilot.html#orders) starts empty. We do not count our test orders or the six results sponsored by our miner bounty as purchases by customers. One unaffiliated payment would justify a follow-up about a second release. Zero paid checks means we have no evidence for raising the price or paying to attract more miners.
+We will count requests, accepted jobs, on-time deliveries, customer confirmations, payments and our own costs separately. On December 28, 2026 the [public record](https://nobosslab.com/missing-source/pilot.html#orders) showed zero accepted orders and 0 USDC in revenue. To break even we need all pilot costs, including failed checks, to average at most 5 USDC per paid check. At 12:32 UTC [95.1% of the testnet reward](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) was burned. We count no cash from test tokens. We do not count our test orders or the six results sponsored by our miner bounty as purchases by customers. One unaffiliated payment would justify a follow-up about a second release. Zero paid checks means we have no evidence for raising the price or paying to attract more miners.
 
 ## The first user
 

@@ -24,7 +24,7 @@
 <meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=dec28">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -34,14 +34,19 @@
   <p class="name">Missing Source</p>
   <p class="line">Bittensor testnet 763. Miners recover missing code. Your browser checks it.</p>
   <nav aria-label="Links"><a href="#film">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="https://github.com/nobosslab/missing-source#missing-source">For judges</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
-  <p class="proof">The validator and five of the miners are ours. Two miner keys that are not ours solved six tasks in 75 minutes for <a href="https://elgora.ai/bounties/19">our $25 bounty</a>, not paid out yet. No outside customer has paid yet. The check in your browser is free. <a href="pilot.html">We prepare the build of your contract for 5 USDC</a>.</p>
   <div class="reports" id="reports">
+    <dl class="evidence" aria-label="Results at December 28, 2026, 12:32 UTC">
+      <div><dt><a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a></dt><dd><b>16/17</b> contracts matched</dd></div>
+      <div><dt>Two Lab machines</dt><dd><b>15/17</b> graded answers exact</dd></div>
+      <div><dt><a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">New board solves</a></dt><dd><b>1</b> by our miner</dd></div>
+    </dl>
+    <p class="proof">Dec 28, 12:32 UTC. The 15 include 4 earlier solutions, 10 other orders we placed and 1 new board solve. Two outside keys solved 6 of those orders. We put <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a>. <a href="pilot.html">5 USDC build check</a> · <a href="#pilot">Costs</a>.</p>
     <button id="compare" type="button" aria-controls="agreement">Compare the two machines</button>
     <a href="https://nobosslab.github.io/missing-source-answers/live.html">See the live board</a>
     <div id="agreement" role="status"></div>
     <details>
       <summary>What does this check?</summary>
-      <p>Each day the subnet picks contracts and judges submissions. We run <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">one validator</a>, a <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second machine</a> that repeats the work, and five miners. Only the validator sets weights. The button reads both files and compares board hashes, counts, contracts, scores, exact matches, shares and points. It checks consistency. Both machines can be wrong.</p>
+      <p>The numbers above are a snapshot. Our December 23 benchmark used a separate sample. Six of those builds are public. The button compares the latest testnet reports and excludes skipped submissions from the grade count. We run <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">the validator</a>, a <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second machine</a> that repeats the work, and five miners. Only the validator sets weights. Both machines can be wrong. <a href="https://github.com/nobosslab/missing-source#results">See the breakdown</a>.</p>
       <p><span class="wider">On chain: registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
     </details>
   </div>
@@ -51,9 +56,9 @@
 <section class="sheet first" aria-labelledby="h-first">
   <i class="tape a"></i><i class="tape b"></i>
   <h1 id="h-first"><span class="huge">Missing<span class="sr">:</span></span> <span class="what">the source code of a contract that held real money for years</span></h1>
-  <p class="stamp big" id="first-stamp">Found</p>
   <div class="first-body">
     <figure class="portrait">
+      <p class="stamp big" id="first-stamp">Found</p>
       <img src="faces/0xc186e6f0163e21be057e95aa135edd52508d14d3.png" width="94" height="93" alt="A square of black and white dots, like a bad photocopy.">
       <figcaption>All the public could see of it: 8,721 bytes, one dot each. <span class="wider">The last 53 are a hash of the lost text and more notes of the compiler, so 8,668 are compared.</span></figcaption>
     </figure>
@@ -146,8 +151,9 @@
         <p>A miner puts the fingerprint of an answer on the chain. The answer itself is published only when that block is final. Whoever copies it stands later on the chain, so a copy is always late.</p>
       </div>
       <div>
-        <h3>What nobody earns is burned</h3>
-        <p>In a week with few good answers, most of the pay goes to nobody. The owner of the subnet does not keep it.</p>
+        <h3 id="pilot">What earns cash?</h3>
+        <p>On Dec 28 at 12:32 UTC the testnet <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-pay">burned 95.1% of the reward</a>. Test coins earn us nothing.</p>
+        <p>Our <a href="pilot.html">build check pilot</a> had <b>0 accepted orders and 0 USDC revenue</b> on Dec 28. Three places at 5 USDC each give a maximum of 15 USDC before costs. A customer pays only after confirming an on-time match. To break even, total costs including failed checks must stay within 5 USDC per paid check.</p>
       </div>
       <div>
         <h3>Our own agent did 16 of 17. Why a market?</h3>
@@ -170,7 +176,7 @@
         <tr><th scope="row">Hide an extra function in it</th><td>One public function that the original does not have, and the answer is worth zero.</td></tr>
         <tr><th scope="row">Come with ten identities</th><td>They share the worth of one contract. Together they never get more than one would.</td></tr>
         <tr><th scope="row">Put your own contract on the board</th><td>Since December 26 a contract is worth at most half of the fees we estimate its callers paid. In our example the trick costs $16 and brings back about $5. The estimate comes from a sample, so it can be off, and fees that other people paid count too.</td></tr>
-        <tr><th scope="row">Write a false comment</th><td>Nothing stops it yet. The code is checked, the words of the miner are not. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MECHANISM.md#what-we-tried-against-it">All 36 tricks and what each earns</a>.</td></tr>
+        <tr><th scope="row">Write a false comment</th><td>Compiler agreement cannot establish that a comment is true. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MECHANISM.md#what-we-tried-against-it">All 38 cases and what each earns</a>.</td></tr>
       </tbody>
     </table>
   </div>
