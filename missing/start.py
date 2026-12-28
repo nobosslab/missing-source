@@ -146,6 +146,10 @@ async def look_at_chain(network: str, netuid: int, hotkey: str, coldkey: str, la
 
 def next_step(rows: list[tuple[str, bool | None, str]], wallets: Path, name: str, netuid: int, answer: str | None) -> str:
     bad = {title for title, ok, _ in rows if ok is False}
+    if "score" in bad:
+        return "this address already has a full score. Choose another listing with uv run missing board"
+    if any(title == "score" and ok is None for title, ok, _ in rows):
+        return "check the score again before committing. This hand-in has no reserved place"
     if "keys" in bad:
         return f"uv run python script/open_subnet.py {wallets}"
     if "chain" in {title for title, ok, _ in rows if ok is None}:
@@ -171,7 +175,17 @@ def doctor(args) -> None:
         rows += asyncio.run(look_at_chain(args.network, args.netuid, keys.hotkey.ss58_address, keys.coldkeypub.ss58_address, last))
     if args.answer:
         try:
-            rows.append(("answer", True, f"{args.answer} has the right shape for {load(args.answer)['address']}"))
+            address = load(args.answer)["address"]
+            rows.append(("answer", True, f"{args.answer} has the right shape for {address}"))
+            if (args.network, args.netuid) == ("test", 763):
+                from . import standings
+                try:
+                    reports = standings.Reports(getattr(args, "published", None))
+                    record = reports.status(address)
+                    clear = {"solved": False, "waiting": None}.get(record["state"], True)
+                    rows.append(("score", clear, f"{standings.description(record)} Rounds {' and '.join(reports.times)}"))
+                except standings.Unavailable as problem:
+                    rows.append(("score", None, f"Unknown. {problem}"))
         except SystemExit as problem:
             rows.append(("answer", False, str(problem)))
     if args.url:

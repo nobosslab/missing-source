@@ -26,7 +26,9 @@ def test_the_board_is_taken_from_our_page_and_a_failure_is_one_plain_line(tmp_pa
     asked = []
     monkeypatch.setattr(audit, "get", lambda where, name: asked.append(name) or (None if str(today) in name else (tmp_path / "published.json").read_bytes()))
     cli.board(args)  # shortly after midnight only yesterday's is there
-    assert len(asked) == 2 and f"{today - timedelta(days=1)}: 0 open" in capsys.readouterr().out
+    report = capsys.readouterr().out
+    assert len(asked) == 2 and f"{today - timedelta(days=1)}: 0 listed contracts" in report
+    assert "already be solved" in report and "uv run missing status ADDRESS" in report
 
     def silent(day):
         raise witness.Alone("only a.example answers about block 5")

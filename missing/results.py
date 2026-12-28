@@ -48,7 +48,8 @@ def _valid(row: dict) -> bool:
     return type(score) in (float, int) and type(exact) is bool and 0 <= score <= (1 if exact else 0.5)
 
 
-def find(contract: str, where: str | None, network: str, netuid: int, *, fresh: bool = False) -> Status:
+def report(where: str | None, network: str, netuid: int, machine: str = "one", *, named: bool = False) -> tuple[list[dict], datetime | None]:
+    """The miner checks both reports. Previously published copies used by read and orders need no machine name."""
     from .audit import PUBLISHED, get  # audit itself reads orders
 
     where = (where or PUBLISHED).rstrip("/")
@@ -56,9 +57,11 @@ def find(contract: str, where: str | None, network: str, netuid: int, *, fresh: 
     if not default and where == PUBLISHED:
         raise Unavailable("give --published with verdicts for this network and subnet")
     try:
-        book = json.loads(get(where, "verdicts/one.json") or b"null")
+        book = json.loads(get(where, f"verdicts/{machine}.json") or b"null")
         if not isinstance(book, dict) or not isinstance(book.get("verdicts"), list):
             raise Unavailable("no list of verdicts")
+        if named and book.get("validator") != machine:
+            raise Unavailable("wrong machine name on the report")
         # Early testnet 763 publications predate explicit network metadata.
         if (type(book.get("netuid", 763)) is not int or book.get("network", "test") != network or book.get("netuid", 763) != netuid
                 or not default and not {"network", "netuid"} <= book.keys()):
@@ -67,20 +70,28 @@ def find(contract: str, where: str | None, network: str, netuid: int, *, fresh: 
         rows = book["verdicts"]
         if not all(map(_valid, rows)):
             raise Unavailable("invalid row in the verdicts")
-        matching = [v for v in rows if v["contract"].lower() == contract.lower()]
-        best = max((v for v in matching if v["score"]), default=None,
-                   key=lambda v: (v["score"], v["exact"], -v["block"]))
-        pending = {v["why"] for v in matching if v["score"] is None}
-        if "not judged, solved before" in pending and not (best and best["score"] == 1):
-            raise Unavailable("the verdicts refer to a missing solution")
-        status = Status(best, "waits" in pending, when)
-        if fresh:
-            status.check_time()
-        return status
+        return rows, when
     except Unavailable:
         raise
     except (httpx.HTTPError, OSError, TypeError, ValueError, RecursionError, OverflowError) as problem:
         raise Unavailable("could not read the verdicts") from problem
+
+
+def score_for(contract: str, rows: list[dict], when: datetime | None) -> Status:
+    matching = [v for v in rows if v["contract"].lower() == contract.lower()]
+    best = max((v for v in matching if v["score"]), default=None,
+               key=lambda v: (v["score"], v["exact"], -v["block"]))
+    pending = {v["why"] for v in matching if v["score"] is None}
+    if "not judged, solved before" in pending and not (best and best["score"] == 1):
+        raise Unavailable("the verdicts refer to a missing solution")
+    return Status(best, "waits" in pending, when)
+
+
+def find(contract: str, where: str | None, network: str, netuid: int, *, fresh: bool = False) -> Status:
+    status = score_for(contract, *report(where, network, netuid))
+    if fresh:
+        status.check_time()
+    return status
 
 
 async def _promise(row: dict, network: str, netuid: int) -> wire.Note:

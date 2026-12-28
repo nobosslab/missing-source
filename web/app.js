@@ -1,4 +1,5 @@
-import { compare as compareReports } from "./compare.mjs";
+import { compare as compareReports, contractAddress, recount, standing } from "./compare.mjs";
+import trace from "./miners.json" with {type:"json"};
 // Everything that comes from the chain or from a miner is put on the page as text, never as HTML.
 import { AGREES, DIFFERS, LEFT_OUT, FROM_CHAIN, Problem, build, codeAt, compare, compiler, sourceOf } from "./check.js";
 
@@ -356,28 +357,124 @@ function difference({ first, ours, theirs, agree }, built, sources, compared) {
 
 // Start
 
+async function loadReports() {
+  return Promise.all(["one","two"].map(async name => {
+    const file = await fetch($(name).href, { signal: AbortSignal.timeout(10000), cache: "no-store" });
+    if (!file.ok) throw new Error("Report unavailable");
+    return file.json();
+  }));
+}
+
+const contractInput = $("contract-address"), result = $("score-result");
+let revision = 0;
+function pointAt(value) {
+  for (const button of $("sample-orders").children)
+    button.setAttribute("aria-pressed", String(button.dataset.address === value));
+}
+function lookupError(message) {
+  result.replaceChildren(el("h3", {}, "Score unknown"), el("p", {}, message));
+}
+function renderScore(info, reports) {
+  const { address, state, best, skipped, waiting, rows } = info;
+  const titles = {solved:"Already solved", waiting:"Waiting for a verdict", partial:"A partial score stands", no_score:"No positive score on file"};
+  const detail = state === "solved" ? "Another submission for this address cannot improve the score." :
+    state === "waiting" ? "Check back after the waiting submissions are graded." :
+    state === "partial" ? "Only an improvement can earn points." : "These files show no positive score for this address.";
+  const prior = best ? `The best score is ${best.score} at promise block ${number(best.block)}. ` : "";
+  const latest = reports.map(f => new Date(f.last_round).toISOString().slice(0,16).replace("T"," ")).join(" and ");
+  const note = state === "solved" ?
+    el("p", {}, "Looking for the source? ", el("a",{href:"#join"},"See how to read it"), " if the miner still hosts it.") :
+    el("p", {}, "Check the ", el("a",{href:"https://github.com/nobosslab/missing-source#mine"},"current board"), " or an order. This lookup cannot confirm eligibility.");
+  const parts = [el("h3", {}, titles[state]), el("p",{},el("code",{},address)), el("p", {}, prior + detail),
+    el("p", {}, `${number(rows.length)} submission${rows.length === 1 ? "" : "s"}. ${number(skipped)} skipped as already solved. ${number(waiting)} waiting.`), note];
+  if (rows.length) {
+    const list = el("ol", {tabIndex:0});
+    list.setAttribute("aria-label","Promise blocks and results");
+    for (const r of rows) {
+      const text = r.score === null ? (r.why === "not judged, solved before" ? "already solved" : r.why) :
+        `score ${r.score}${r.exact ? ", exact" : ""}`;
+      const href = "https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/"+r.block;
+      list.append(el("li",{},el("a",{href},number(r.block)), " · ",text," · ",r.hotkey.slice(0,8)+"…"));
+    }
+    parts.push(el("details", {}, el("summary", {}, "Promise blocks and scores"), list,
+      ...(best ? [el("p", {}, "Best answer digest ",el("code",{},best.digest))] : [])));
+  }
+  parts.push(el("small", {}, `Both Lab reports agree for this address. Rounds at ${latest} UTC. Reports can lag.`));
+  result.replaceChildren(...parts);
+}
+
+async function lookup() {
+  const turn = ++revision;
+  let address;
+  try { address = contractAddress(contractInput.value); }
+  catch {
+    lookupError("Enter 0x and 40 hex digits. You can also choose one of the six orders below.");
+    contractInput.focus();
+    return;
+  }
+  pointAt(address);
+  $("check-score").disabled = true;
+  result.textContent = "Reading both public reports…";
+  try {
+    const files = await loadReports();
+    if (turn !== revision) return;
+    renderScore(standing(...files, address), files);
+  } catch (e) {
+    if (turn !== revision) return;
+    const hint = e.message?.startsWith("The reports are dated") || e.message?.startsWith("The two reports do not") ?
+      e.message : "Could not check both reports.";
+    lookupError(hint + " Try again before submitting. No score was assumed.");
+  } finally { if (turn === revision) $("check-score").disabled = false; }
+}
+
+function lookupSample(address) {
+  contractInput.value = address;
+  lookup();
+}
+for (const [i,address] of trace.orders.entries()) {
+  const button = el("button",{type:"button",data:{address},onclick:()=>lookupSample(address)},"Order "+(i+1));
+  button.setAttribute("aria-pressed","false");
+  $("sample-orders").append(button);
+}
+$("score-form").addEventListener("submit", e => { e.preventDefault(); lookup(); });
+$("sample-score").addEventListener("click", () => lookupSample(trace.orders[0]));
+contractInput.addEventListener("input", () => {
+  revision++;
+  result.textContent = "Check the address to see earlier submissions.";
+  $("check-score").disabled = false;
+  pointAt("");
+});
+
 /** A deliberate click reads two timestamped reports. The compiler stays usable if either machine is down. */
 $("compare").addEventListener("click", async () => {
   const button = $("compare"), status = $("agreement");
   button.disabled = true;
   status.textContent = "Reading both reports…";
   try {
-    const reports = await Promise.all(["one", "two"].map(async (name) => {
-      const file = await fetch($(name).href, { signal: AbortSignal.timeout(10000), cache: "no-store" });
-      if (!file.ok) throw new Error("Report unavailable");
-      return file.json();
-    }));
+    const reports = await loadReports();
     const counts = compareReports(...reports);
     const { boards, rows, judged, skipped, exact, reference, solvedBefore, offBoard, conflicts, missing } = counts;
     const other = skipped - solvedBefore - offBoard;
     const when = reports.map((file) => new Date(file.last_round).toISOString().slice(0, 16).replace("T", " "));
     const title = conflicts ? `Disagreement in ${conflicts} records.` :
       missing || !boards || !rows ? "Incomplete comparison." : "The two reports agree.";
-    status.replaceChildren(el("strong", {}, title),
+    let sample;
+    try {
+      const t = recount(...reports, trace);
+      sample = el("p", {}, el("b", {}, `${t.keys} outside miner keys.`), ` Through block ` +
+        `${number(trace.throughBlock)}, we matched ${t.attempts} submissions in ${t.commitments} commitments to both reports. ` +
+        `${t.scoring} keys reached full scores on ${t.full} orders. ${t.skipped} submissions were skipped as already solved. `,
+        el("a", {href:"#status"}, "Try any of the six orders"), ". ",
+        el("small", {}, "This compares reports. In our separate chain check we retrieved lists for 58 of 59 submissions. ",
+          el("a", {href:"https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md"}, "Check the records")));
+    } catch {
+      sample = el("p", {}, "Could not repeat the December 28 count. Check the two reports and the frozen list before relying on it.");
+    }
+    status.replaceChildren(el("strong", {}, title), sample,
       el("p", {}, `${boards} matching boards and ${rows} matching submissions. ${judged} were graded and ${exact} matched exactly, ${reference} of them by our own miner Ben.`),
       ...(skipped ? [el("p", {}, `${solvedBefore + offBoard} were skipped: ${solvedBefore} because the contract was already solved, ${offBoard} because it was not on a board.${other ? " " + other + " more are waiting or were skipped for another reason." : ""}`)] : []),
       ...(missing ? [el("p", {}, `${missing} records appear on only one machine. Try again after the next round.`)] : []),
-      el("small", {}, `Reported at ${when.join(" and ")} UTC. These are submissions, not distinct contracts or customers.`));
+      el("small", {}, `Reported at ${when.join(" and ")} UTC. Submissions can repeat. They don’t count customers.`));
   } catch {
     status.textContent = "Could not compare both files. Open their links below or try again. You can still check a source here.";
   } finally { button.disabled = false; }

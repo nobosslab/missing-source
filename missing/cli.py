@@ -117,7 +117,7 @@ def check(args) -> None:
 def _earns(args, built, code: bytes, verdict: Verdict) -> None:
     """What this answer would be paid as it is, function by function, and what each of the others would add."""
     names, parts = Names(args.data, False), compare_parts(built, code)
-    print(f"\nHanded in as it is, with your own settings, it earns {verdict.score:.1%} of what the contract is worth.")
+    print(f"\nScore with your settings: {verdict.score:.1%}. Only an improvement on an open contract can earn points.")
     if parts.extra:
         print(f"Nothing, because {verdict.why}. Take it out, or give it the right name.")
         return
@@ -289,7 +289,8 @@ def board(args) -> None:
             except (RuntimeError, httpx.HTTPError) as problem:  # witness.Unsettled is one too
                 raise SystemExit(f"No board of {day}: {problem}\nPublic Ethereum nodes are often busy for some minutes. Try again, or without --own take the one we published.")
     made = Board.load(args.out)
-    print(f"{made.day}: {len(made.tasks)} open contracts, {args.out}, digest {made.digest[:16]}")
+    print(f"{made.day}: {len(made.tasks)} listed contracts, {args.out}, digest {made.digest[:16]}")
+    print("A listing may already be solved. Check prior scores before starting: uv run missing status ADDRESS")
     for task in made.tasks:
         behind = f"  behind {task.at}" if task.at.lower() != task.address.lower() else ""
         print(f"{task.worth:8.2f}  {task.address}  {task.users:4} users  {task.live:6} instructions  solc {task.solc}{behind}")
@@ -299,6 +300,12 @@ def audit(args) -> None:
     from .audit import run  # it needs the chain, the others do not
 
     run(args)
+
+
+def status(args) -> None:
+    from . import standings
+
+    standings.run(args)
 
 
 def doctor(args) -> None:
@@ -357,7 +364,7 @@ def main() -> None:
     five.add_argument("--deep", action="store_true", help="three common words too: some minutes instead of seconds")
     five.add_argument("--threads", type=int, help="at most half of the cores are used")
     five.set_defaults(run=words)
-    four = todo.add_parser("board", help="the open contracts of a day, best paid first")
+    four = todo.add_parser("board", help="contracts listed for one day, highest board value first")
     four.add_argument("--day", type=date.fromisoformat, default=None, help="YYYY-MM-DD, today when left out")
     four.add_argument("--own", action="store_true", help="make it from Ethereum instead of taking the one our validator published (about four minutes)")
     four.add_argument("--out", type=Path, default=Path("board.json"))
@@ -374,6 +381,11 @@ def main() -> None:
     eight.add_argument("address")
     eight.add_argument("--out", type=Path, default=Path("answer.json"))
     eight.set_defaults(run=init)
+    prior = todo.add_parser("status", help="check for a prior solution on testnet 763 before working or committing. No wallet")
+    prior.add_argument("address", nargs="+", help="one or more Ethereum contract addresses")
+    prior.add_argument("--published", help="public reports URL or a local copy with verdicts/one.json and verdicts/two.json")
+    prior.add_argument("--json", action="store_true", help="one record per address in a JSON array")
+    prior.set_defaults(run=status)
     nine = todo.add_parser("doctor", help="before a hand-in: keys, coins, seat, newest promise, upload, and the next command. Sends nothing")
     nine.add_argument("answer", nargs="?", help="also look at the shape of this answer")
     nine.add_argument("--wallet", default="miner1")
@@ -382,6 +394,7 @@ def main() -> None:
     nine.add_argument("--miner", type=Path, default=Path("data/miner"), help="the miner program's --data folder")
     nine.add_argument("--url", help="the miner program's --url: is your newest list there?")
     nine.add_argument("--checkout", type=Path, help="the folder your answers are pushed from: would a push work?")
+    nine.add_argument("--published", help="with an answer on testnet 763, read the reports at this URL or local folder")
     nine.add_argument("--network", default="test")
     nine.add_argument("--netuid", default=763, type=int)
     nine.set_defaults(run=doctor)

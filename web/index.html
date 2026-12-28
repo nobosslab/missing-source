@@ -24,8 +24,8 @@
 <meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=dec28">
-<script type="module" src="app.js"></script>
+<link rel="stylesheet" href="style.css?v=keys28">
+<script type="module" src="app.js?v=keys28"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -35,19 +35,22 @@
   <p class="line">Bittensor testnet 763. Miners recover missing code. Your browser checks it.</p>
   <nav aria-label="Links"><a href="{{film}}">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="https://github.com/nobosslab/missing-source#missing-source">For judges</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
   <div class="reports" id="reports">
-    <dl class="evidence" aria-label="Results at December 28, 2026, 12:32 UTC">
-      <div><dt><a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a></dt><dd><b>16/17</b> contracts matched</dd></div>
-      <div><dt>Two Lab machines</dt><dd><b>15/17</b> graded answers exact</dd></div>
-      <div><dt><a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">New board solves</a></dt><dd><b>1</b> by our miner</dd></div>
+    <dl class="evidence" aria-label="Testnet 763 through block 8,761,395">
+      <div><dt>Beyond our six keys</dt><dd><b>14 keys</b> sent 59 answers</dd></div>
+      <div><dt>Bounty orders</dt><dd><b>6/6</b> solved by two of those keys</dd></div>
+      <div><dt>Already solved</dt><dd><b>53/59</b> answers skipped</dd></div>
     </dl>
-    <p class="proof">Dec 28, 12:32 UTC. The 15 include 4 earlier solutions, 10 other orders we placed and 1 new board solve. Two outside keys solved 6 of those orders. We put <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a>. <a href="pilot.html">5 USDC build check</a> · <a href="#pilot">Costs</a>.</p>
-    <button id="compare" type="button" aria-controls="agreement">Compare the two machines</button>
-    <a href="https://nobosslab.github.io/missing-source-answers/live.html">See the live board</a>
+    <p class="proof">Dec 28, 2026. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Six answers earned full marks. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
+    <button id="compare" type="button" aria-controls="agreement">Recount the keys and compare both reports</button>
+    <a href="#status">Check an address</a>
+    <a href="https://nobosslab.github.io/missing-source-answers/live.html">Live board</a>
     <div id="agreement" role="status"></div>
     <details>
       <summary>What does this check?</summary>
-      <p>The numbers above are a snapshot. Our December 23 benchmark used a separate sample. Six of those builds are public. The button compares the latest testnet reports and excludes skipped submissions from the grade count. We run <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">the validator</a>, a <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second machine</a> that repeats the work, and five miners. Only the validator sets weights. Both machines can be wrong. <a href="https://github.com/nobosslab/missing-source#results">See the breakdown</a>.</p>
-      <p><span class="wider">On chain: registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
+      <p>We exclude our <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">six declared keys</a> from the outside count. The button recounts all other submissions through testnet block 8,761,395 in both public reports, then compares every current grade. Our <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">validator</a> sets weights. A <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second Lab machine</a> repeats the work. Both can be wrong.</p>
+      <p>We separately matched all 39 commitments on the chain and retrieved lists covering 58 of 59 answers. One host did not resolve. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md">Repeat the check</a>. A full score does not guarantee a prize. All ten places were taken on December 28.</p>
+      <p>Across the whole subnet, including Lab, our machines graded 18 of 76 submissions. They found <b>16/18 exact</b>. Four solutions predated the request and eleven others were our orders. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">One fresh board solve</a> came from our miner. In a separate <a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a> we matched 16/17. Six builds are public. <a href="#pilot">Pilot costs</a>.</p>
+      <p><span class="wider">Registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
     </details>
   </div>
 </header>
@@ -120,12 +123,42 @@
   </div>
 </section>
 
+<section class="desk" id="status" aria-labelledby="h-status">
+  <div class="inner">
+    <h2 id="h-status">Before you mine</h2>
+    <div class="lookup">
+      <div>
+        <p class="lead">Is there room to improve?</p>
+        <p>Check for a full score before you spend time on a build. On <a href="https://github.com/nobosslab/missing-source/issues/20">our first bounty order</a>, only one of 14 submissions earned points.</p>
+        <form id="score-form">
+          <label for="contract-address">Ethereum contract address</label>
+          <input id="contract-address" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="0x…" maxlength="60" required>
+          <div class="lookup-actions">
+            <button type="submit" class="button" id="check-score">Check scores</button>
+            <button type="button" id="sample-score">Try order 1</button>
+          </div>
+        </form>
+        <p class="lookup-hint">The address stays in this tab. The browser asks GitHub Pages for both complete reports. <a href="https://github.com/nobosslab/missing-source#mine">Run the check in a terminal</a>.</p>
+      </div>
+      <div class="sheet score-paper">
+        <i class="tape a"></i>
+        <div id="score-result" role="status" aria-live="polite">
+          <h3>Six orders, 59 submissions</h3>
+          <p>Choose an order below to see the first full score and what happened to the rest.</p>
+        </div>
+        <div class="sample-orders" role="group" aria-label="Check one of our six bounty orders" id="sample-orders"></div>
+        <p class="lookup-hint">Testnet points have no cash value. All ten places for <a href="https://elgora.ai/bounties/19">Elgora 19</a> are taken. It has separate judging rules.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="wall" id="board" aria-labelledby="h-board">
-  <h2 id="h-board">The board</h2>
+  <h2 id="h-board">A sample board</h2>
   <div class="board-text">
     <p class="lead">On {{day}} we sampled 300 Ethereum blocks from the previous 14 days. We saw {{calls}} calls. They reached {{programs}} different programs. {{unpublished}} of these, each used by at least three wallets, had no source on Sourcify or on Etherscan’s mirror.</p>
     <p>In the six months to June 2026, four attacks on unverified contracts took at least 36.7&nbsp;million USD, 26.2&nbsp;million of it from Truebit (Chainalysis).</p>
-    <p>One dot in a picture is one byte. More wallets and more code earn more points. From December&nbsp;26 the cap uses half the estimated base fees. Sampling can overstate or understate what was actually burned. Tear off a tab to copy the address.</p>
+    <p>One dot in a picture is one byte. More wallets and more code earn more points. From December&nbsp;26 the cap uses half the estimated base fees. Sampling can overstate or understate what was actually burned. These posters show historical values. Tear off a tab to copy an address, then <a href="#status">check its score</a>. For current listings run <code>uv run missing board</code>.</p>
   </div>
   <ul class="posters" id="posters"></ul>
   <p class="more"><button class="button" id="more" type="button" hidden></button></p>
@@ -201,13 +234,12 @@
     <i class="tape b"></i>
     <h2>Can you write one back?</h2>
     <ol class="commands">
+      <li><p><a href="#status">Check for prior work</a> on testnet 763.</p><pre tabindex="0"><code>uv run missing status 0x…</code></pre></li>
       <li><p>Read the contract.</p><pre tabindex="0" aria-label="First command"><code>uv run missing show 0x…</code></pre></li>
       <li><p>Compare your answer with the chain.</p><pre tabindex="0" aria-label="Second command"><code>uv run missing check answer.json</code></pre></li>
-      <li><p>Promise it on the chain, then publish it.</p><pre tabindex="0" aria-label="Third command"><code>uv run python -m missing.miner \
-  --netuid 763 --add answer.json \
-  --url https://your.site/files</code></pre></li>
+      <li><p>Check your seat before publishing.</p><pre tabindex="0" aria-label="Check readiness"><code>uv run missing doctor answer.json</code></pre></li>
     </ol>
-    <p>Use any tool or agent you like. The code: <a href="https://github.com/nobosslab/missing-source">github.com/nobosslab/missing-source</a>. On the test network it is subnet 763.</p>
+    <p>Follow the <a href="https://github.com/nobosslab/missing-source#mine">registration and publishing steps</a>. Once a score reaches one, there are no more points for that address.</p>
   </article>
 </section>
 </main>

@@ -2,6 +2,8 @@
 
 **A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator compiles their answers and compares the resulting bytes with the deployed program. A match can reproduce the code without recovering the author's original names or comments.
 
+**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
@@ -14,12 +16,12 @@ that match once compiled. New board prices are also capped at half the estimated
 | What we measured | Result | What you can check |
 |---|---:|---|
 | Lab benchmark on December 23, 2026 | **16/17** contracts matched | A separate trial on one day's sample. [Six sources are public](#what-the-reference-miner-can-do). |
-| Graded submissions on testnet 763 | **15/17** exact | Our validator and a second Lab machine agreed. They saw 75 submissions and skipped 58, including 55 already solved and three outside the board. |
+| Graded submissions on testnet 763 | **16/18** exact | Our validator and a second Lab machine agreed. They saw 76 submissions and skipped 58, including 55 already solved and three outside the board. |
 | New solutions from the daily boards | **1** | [Our miner's December 25 answer](https://nobosslab.github.io/missing-source-answers/live.html#h-solved) for a payment helper. |
 
-The network figures are from **December 28, 2026 at 12:32 UTC**, block 8,759,742. Of the 15 exact answers, we had solved four before the network asked. Ten others were for orders we placed. Two outside miner keys solved six of those ten for [our bounty](#bounty). The last answer was the new board solution above. One earlier solution also had an order, so the [validator's file](https://nobosslab.github.io/missing-source-answers/verdicts/one.json) lists 11 orders. All were ours.
+The network figures are from **December 28, 2026 at 18:03 UTC**, block 8,761,395. Of the 16 exact answers, we had solved four before the network asked. Eleven others were for orders we placed. Two outside miner keys solved six of those eleven. The last answer was the new board solution above. One earlier solution also had an order, so the [validator's file](https://nobosslab.github.io/missing-source-answers/verdicts/one.json) lists 12 orders. All were ours.
 
-**[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
+**[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. The count of outside submissions uses a fixed December 28 cutoff. The comparison of all grades uses the latest reports. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
 
 **[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** At that reading miners received 4.9% of the testnet reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on December 28. We take up to three agreements through January 10, 2027 at 5 USDC on Base per confirmed, on-time match. That caps gross revenue at 15 USDC. To break even, all pilot costs including failed checks must average at most 5 USDC per paid check. The miner bounty is a separate expense.
 
@@ -197,10 +199,29 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 
 ## Mine
 
-**1. Look and try, without a wallet.**
+**1. Check for a full score before you start.** [Try any of the six orders](https://nobosslab.com/missing-source/#status) without a wallet. Elgora 19 has no new places. The daily board pays in test coins. A listed contract can already have a solution.
 
 ```sh
-uv run missing board                      # today's open contracts, best paid first; --own makes the list from Ethereum
+uv run missing status 0x9cbe55fbdea69cd48d597e3f84368c041ac8c47a
+```
+
+That first order already has a score of one. No new submission can improve it. To check several addresses, put them after `status`, separated by spaces. Add `--json` for one record per address in an array. A failed check exits nonzero. Read the state before deciding what to do.
+
+| State | What it means |
+|---|---|
+| `solved` | Score one. Pick another address. |
+| `waiting` | At least one submission awaits a verdict. Recheck before committing. |
+| `partial` | An improvement could score if the task is still open. Even an exact build can lose points for assembly. |
+| `no_score` | We found no positive score. Confirm that there is a current board listing or order. |
+| `unknown` | The two reports could not be checked together. Try again. |
+
+The browser and command both fetch two whole reports from GitHub Pages. The address stays on your device. They reject a report more than three hours old, a clock more than five minutes ahead and disagreements about the address. Even fresh reports can lag. A check cannot reserve a task. With `--published DIR` the command reads `DIR/verdicts/one.json` and `DIR/verdicts/two.json` locally. For the separate bounty, [its published terms](https://elgora.ai/bounties/19) govern which submissions count.
+
+**Try a current listing, still without a wallet.**
+
+```sh
+uv run missing board                      # a daily list, highest board value first
+uv run missing status 0x…                 # earlier scores for the address you picked
 uv run missing init 0x…                   # an answer.json to fill in: the compiler and the functions that the program names
 uv run missing show 0x…                   # settings, names, storage, one basic block per line
 uv run missing check answer.json          # the validator's own check, with the first real differences
@@ -213,7 +234,7 @@ source hashes inside contracts this one creates and immutable values set by the 
 earns nothing. **Correction, Dec 26.** Earlier versions of `check` excluded embedded hashes from matching but counted those
 bytes as compared. The command now excludes them from both.
 
-Lost on the way? This looks at your keys, coins, seat, newest promise and upload, and prints the next command. It sends nothing:
+The doctor checks your keys, coins, seat, most recent promise and upload. With an answer file on testnet 763, it checks prior scores too. It sends no transaction.
 
 ```sh
 uv run missing doctor --wallet miner1 --wallet-path wallets     # add answer.json, --url and --checkout ../answers before you hand in
@@ -272,7 +293,7 @@ about two hours on the test network.
 <a id="bounty"></a>
 **[Miner bounty on Elgora](https://elgora.ai/bounties/19).** On December 25, 2026 we put **25 USDC in escrow** for six contracts we ordered. We had an exact answer in reserve for each. The first outside key committed an exact answer in block [8,740,703][b4], about 19 minutes after the start. Within 75 minutes two outside keys had supplied exact answers to all six. One person can hold multiple keys.
 
-**All ten contest places were taken on December 28.** The prize was still in escrow. Joining the subnet alone gives no bounty entry. The deadline for entered miners is January 6, 2027 at 18:00 UTC. Elgora judges the active submissions using the [published rules](https://elgora.ai/bounties/19) and [scoring script](script/bounty.py). Only the earliest qualifying commitment among those submissions counts for each contract. Judges receive 10% of the pot on award. The daily board stays open for testnet rewards.
+**By December 28 all ten contest places were taken.** The prize was still in escrow. Joining the subnet alone gives no bounty entry. The deadline for entered miners is January 6, 2027 at 18:00 UTC. Elgora judges the active submissions using the [published rules](https://elgora.ai/bounties/19) and [scoring script](script/bounty.py). Only the earliest qualifying commitment among those submissions counts for each contract. Judges receive 10% of the pot on award. The daily board stays open for testnet rewards.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
