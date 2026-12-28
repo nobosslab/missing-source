@@ -16,8 +16,29 @@ SHAPE = """an answer looks like this (examples/truebit.json is a whole one):
   {"address": "0x…", "compiler": "0.8.24", "contract": "Main.sol:Name",
    "sources": {"Main.sol": "the text of that file"},
    "settings": {"optimizer": {"enabled": true, "runs": 200}}}"""
-SEAT, PROMISE = 0.0017, 0.0144  # test TAO on December 25, 2026: a seat with its fee, and what the chain wants to see before a promise
-SAFE = 0.03  # a seat and more than ten promises
+# One test TAO is a billion rao. The call fee for the 14 registrations we checked
+# was 1,084,617 to 1,089,641 rao. Leave room for it on top of the live burn quote.
+PROMISE_RAO, SEAT_FEE_ALLOWANCE_RAO = 14_400_000, 1_200_000
+GRANT_RAO = 30_000_000
+
+
+def coins(network: str, coldkey: str, held: int, seated: bool, burn: int | None):
+    balance = f"{coldkey} holds {held / 1e9:.9f}"
+    if network != "test":
+        return "coins", None, f"{balance}. This estimate covers only the test network. Check the costs separately."
+    if not seated and (type(burn) is not int or burn < 0):
+        return "coins", None, f"{balance}. No registration quote. Check the network again before taking a seat."
+    cost = PROMISE_RAO
+    estimate = "one promise, about 0.0144 test TAO"
+    if not seated:
+        cost += burn + SEAT_FEE_ALLOWANCE_RAO
+        estimate += f", registration burn {burn / 1e9:.9f}, fee allowance 0.0012"
+    note = f"{balance}. Budget about {cost / 1e9:.9f} test TAO ({estimate}). Costs can change."
+    if held < cost:
+        note += " See README, Mine, step 2."
+        if held + GRANT_RAO < cost:
+            note += " A single grant would still leave you short."
+    return "coins", held >= cost, note
 
 
 def wrong_shape(answer) -> list[str]:
@@ -123,14 +144,20 @@ async def look_at_chain(network: str, netuid: int, hotkey: str, coldkey: str, la
     try:
         async with asyncio.timeout(wait), bt.Subtensor(network) as chain:
             now = await chain.finalized_block()
-            held = float((await chain.balances.get(coldkey)).tao)
-            seats = {n.hotkey: n.uid for n in (await chain.subnets.metagraph(netuid)).neurons}
-            commit = await chain.identity.channel_commitment(netuid=netuid, hotkey_ss58=hotkey, **wire.CHANNEL)
+            held = (await chain.balances.get(coldkey, block=now)).rao
+            seats = {n.hotkey: n.uid for n in (await chain.subnets.metagraph(netuid, block=now)).neurons}
+            burn = None
+            if hotkey not in seats and network == "test":
+                try:
+                    burn = await chain.query(bt.storage.SubtensorModule.Burn, [netuid], block=now)
+                except Exception:
+                    pass  # return an unknown price while still checking the seat and last promise
+            commit = await chain.identity.channel_commitment(netuid=netuid, hotkey_ss58=hotkey, block=now, **wire.CHANNEL)
     except Exception as problem:
         return [("chain", None, f"the {network} network did not answer ({str(problem)[:120] or type(problem).__name__}). Nothing was sent. Try again")]
-    seat, need = seats.get(hotkey), PROMISE + (0 if hotkey in seats else SEAT)
+    seat = seats.get(hotkey)
     out = [("chain", True, f"the {network} network answers, block {now:,}"),
-           ("coins", held >= need, f"{coldkey} holds {held:.4f}, needed now {need:.4f}. {'Enough' if held >= need else f'Get {SAFE}: README, Mine, step 2'}"),
+           coins(network, coldkey, held, seat is not None, burn),
            ("seat", seat is not None, f"seat {seat} on subnet {netuid}" if seat is not None else f"no seat on subnet {netuid} yet")]
     note = wire.Note.parse(commit.data) if commit else None
     if not note:
@@ -154,8 +181,10 @@ def next_step(rows: list[tuple[str, bool | None, str]], wallets: Path, name: str
         return f"uv run python script/open_subnet.py {wallets}"
     if "chain" in {title for title, ok, _ in rows if ok is None}:
         return "wait a minute, then run this check again"
+    if any(title == "coins" and ok is None for title, ok, _ in rows):
+        return "check the registration and promise costs before going on"
     if "coins" in bad:
-        return "get test coins for the coldkey above (README, Mine, step 2)"
+        return "check the current estimate and test coins for the coldkey above (README, Mine, step 2)"
     if "seat" in bad:
         return f"uv run python script/open_subnet.py {wallets} --netuid {netuid} --join {name}"
     if bad:
@@ -198,5 +227,5 @@ def doctor(args) -> None:
     for title, ok, text in rows:
         print(f"{'?  ' if ok is None else 'ok ' if ok else 'NO '} {title:8} {text}")
     print("next:", next_step(rows, args.wallet_path, args.wallet, args.netuid, args.answer))
-    if any(ok is False for _, ok, _ in rows):
+    if any(ok is False or (title in {"chain", "coins", "score"} and ok is None) for title, ok, _ in rows):
         raise SystemExit(1)

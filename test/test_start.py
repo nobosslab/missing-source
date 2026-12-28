@@ -183,7 +183,7 @@ def test_a_solver_that_fails_does_not_hand_in_what_an_earlier_try_left(hand, mon
 
 # ---- doctor
 
-def ask(monkeypatch, *, held=1.0, seated=True, commit=None, last=None, down=False):
+def ask(monkeypatch, *, held=1.0, seated=True, commit=None, last=None, down=False, burn=500_000):
     import bittensor as bt
 
     class Net:
@@ -201,13 +201,22 @@ def ask(monkeypatch, *, held=1.0, seated=True, commit=None, last=None, down=Fals
         async def finalized_block(self):
             return 1000
 
-        async def get(self, address):
-            return Thing(tao=held)
+        async def get(self, address, *, block):
+            assert block == 1000
+            return Thing(rao=round(held * 1_000_000_000))
 
-        async def metagraph(self, netuid):
+        async def query(self, field, args, *, block):
+            assert not seated and block == 1000 and args == [763] and field == bt.storage.SubtensorModule.Burn
+            if burn is None:
+                raise RuntimeError("no price")
+            return burn
+
+        async def metagraph(self, netuid, *, block):
+            assert block == 1000
             return Thing(neurons=[Thing(hotkey="5me", uid=7)] if seated else [])
 
-        async def channel_commitment(self, **_):
+        async def channel_commitment(self, **kwargs):
+            assert kwargs["block"] == 1000
             return commit
     monkeypatch.setattr(bt, "Subtensor", Net)
     rows = asyncio.run(start.look_at_chain("test", 763, "5me", "5cold", last))
@@ -227,6 +236,27 @@ def test_doctor_reads_the_chain(monkeypatch):
     assert ask(monkeypatch, commit=note)[0]["promise"] is None
     seen, rows = ask(monkeypatch, down=True)
     assert seen == {"chain": None} and "again" in start.next_step(rows, Path("wallets"), "miner1", 763, None)
+
+
+def test_read_the_burn_before_quoting_a_seat(monkeypatch):
+    assert ask(monkeypatch, seated=False, held=0.0161)[0]["coins"] is True
+    seen, rows = ask(monkeypatch, seated=False, held=0.0161, burn=2_250_399)
+    assert seen["coins"] is False
+    assert "0.017850399" in rows[1][2] and "0.002250399" in rows[1][2]
+    assert "Costs can change" in rows[1][2]
+    assert ask(monkeypatch, seated=False, held=0.017850398, burn=2_250_399)[0]["coins"] is False
+    assert ask(monkeypatch, seated=False, held=0.017850399, burn=2_250_399)[0]["coins"] is True
+    assert ask(monkeypatch, seated=True, held=0.0144, burn=None)[0]["coins"] is True
+    seen, rows = ask(monkeypatch, seated=False, held=0, burn=15_000_000)
+    assert seen["coins"] is False and "still leave you short" in rows[1][2]
+
+
+def test_an_unknown_price_gives_no_registration_instruction(monkeypatch):
+    for burn in [None, -1, "123", True]:
+        seen, rows = ask(monkeypatch, seated=False, burn=burn)
+        assert seen["coins"] is None and seen["seat"] is False
+        assert "--join" not in start.next_step(rows, Path("wallets"), "miner1", 763, None)
+    assert start.coins("other", "cold", 30_000_000, False, 500_000)[1] is None
 
 
 def test_doctor_finds_keys_that_could_be_committed(tmp_path):
@@ -279,3 +309,21 @@ def test_doctor_ends_with_the_next_command_and_a_failing_code(tmp_path, capsys):
         start.doctor(args)
     out = capsys.readouterr().out
     assert stop.value.code == 1 and out.startswith("NO  keys") and f"next: uv run python script/open_subnet.py {tmp_path / 'wallets'}" in out
+
+
+def test_unavailable_reports_fail_doctor_before_committing(monkeypatch, tmp_path, capsys):
+    from missing import standings
+    args = Thing(wallet_path=tmp_path, wallet="nobody", miner=tmp_path, hotkey="none",
+                 answer="answer.json", network="test", netuid=763, url=None, checkout=None)
+    monkeypatch.setattr(start, "look_at_keys", lambda *_: (True, "ready"))
+    monkeypatch.setattr(start, "load", lambda _: {"address": "0x" + "01" * 20})
+
+    def missing_report(*_):
+        raise standings.Unavailable("second report unavailable")
+    monkeypatch.setattr(standings, "Reports", missing_report)
+    with pytest.raises(SystemExit) as failure:
+        start.doctor(args)
+    assert failure.value.code == 1
+    text = capsys.readouterr().out
+    assert "second report unavailable" in text and "check the score again" in text
+    assert "hand it in" not in text

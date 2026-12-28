@@ -18,6 +18,36 @@ There are three different results here.
 
 Our December 28 [score lookup](https://nobosslab.com/missing-source/#status) addresses an earlier decision in this process. Before spending time or test coins, check whether a full score already stands. If the reports are missing, stale or disagree, the current result is unknown.
 
+## From test coins to submissions
+
+At testnet block 8,761,395, **14 of 16 wallets that received public grants held seats**. Mining keys linked to 12 of these wallets submitted **54 of the 59 answers**. Two wallets accounted for all six full scores. The other five answers came from keys outside this sample of grants. We count public receipts only. The sequence of a grant and a registration cannot establish how the seat was paid for.
+
+We checked 16 transfers of 0.03 test TAO each. That is 0.48 test TAO with no cash value. We split them at the block of the last submission that earned full marks.
+
+| Transfer block | Recipients | Held a seat | Submitted | Answers | Recipients with a full score |
+|---|---:|---:|---:|---:|---:|
+| Through 8,740,978 | 8 | 8 | 6 | 29 | 2 |
+| After 8,740,978 | 8 | 6 | 6 | 25 | 0 |
+| **Total** | **16** | **14** | **12** | **54** | **2** |
+
+The last promise to earn a full score was in [block 8,740,978](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8740978), December 25 at 21:59:24 UTC. The six submitters in the second row sent **25 answers** that the subnet skipped. They may have started before anyone saw a result. An Elgora entry can have a reason to submit even after a subnet score is final. Check [both reports](https://nobosslab.com/missing-source/#status) before deciding whether to spend time or coins.
+
+### Repeat the grant check
+
+```sh
+uv run python script/participation.py --grants
+```
+
+This includes the commitment check below. It reads public testnet records and prints counts. No wallet or miner file host is needed. The [script](../script/participation.py) lists the block and transaction index of each grant we confirmed in a [public test coin request](https://github.com/nobosslab/missing-source/issues?q=is%3Aissue%20is%3Aclosed%20%22Test%20coins%22%20in%3Atitle). Examples include [the first transfer](https://github.com/nobosslab/missing-source/issues/1#issuecomment-8076343611) and [the corrected receipt](https://github.com/nobosslab/missing-source/issues/17#issuecomment-8096623823). The sample excludes private requests.
+
+We check a successful transfer from a Lab funding key, then look for seats on subnet 763 at block 8,761,395. A funding key is a coldkey. Each seat has a mining key called a hotkey. All 14 matching seats had a registration after the relevant grant. We check the registration event and count the recipient once if any of its seated keys submitted an answer. Missing seats at that block tell us nothing about earlier attempts. A wallet can have more than one key. A person can run several wallets.
+
+### A registration price can move
+
+At the block **before** each of those 14 registrations the quoted burn ranged from 0.0005 to 0.002250399 test TAO. The actual transaction fees ranged from 0.001084617 to 0.001089641 test TAO. The reported ranges use 1,000,000,000 rao per test TAO. The previous block gives a price someone could have read. The final charge can differ.
+
+Our old setup estimate used 0.0017 test TAO for a seat including its fee. [Check before joining](../README.md#mine) with `missing doctor`. It reads the burn from a finalized block, allows 0.0012 for the registration fee and budgets another 0.0144 for one promise. With an existing seat it omits the registration costs. If the burn is unavailable for a new seat, it reports an unknown estimate and exits with a nonzero status.
+
 ## Repeat the count
 
 In a checkout with [uv](https://docs.astral.sh/uv/), run the first command for the same count as the website. The second additionally checks the commitment channel on the Bittensor test network at each block. Neither command needs a wallet or contacts a miner's server.

@@ -2,6 +2,7 @@
 
     uv run python script/participation.py           # two public Lab reports and the frozen list of keys
     uv run python script/participation.py --chain   # also check historical commitments and block hashes
+    uv run python script/participation.py --grants  # include --chain, check public test grants and seats
     uv run python script/participation.py --lists   # includes --chain, contacts miners for public lists only
 
 The last option reveals your IP address to the file hosts. No source file is downloaded or compiled.
@@ -116,25 +117,124 @@ async def verify(chain, trace, lists):
     return missing
 
 
-async def online(trace, lists):
+# (block, extrinsic index) for the public 0.03 test TAO receipts in December.
+# The list excludes private requests. Report counts only, without names or a key directory.
+RECEIPTS = (
+    (8740688, 6), (8740706, 6), (8740724, 6), (8740727, 6), (8740745, 7), (8740763, 7),
+    (8740902, 6), (8740965, 6), (8741028, 6), (8741031, 6), (8741198, 7), (8741231, 7),
+    (8741968, 6), (8742874, 6), (8746180, 6), (8747514, 6),
+)
+
+
+def counts_by_recipient(rows, seats, transfers, through):
+    """Match the funding keys of seats at the sample block. Several seats can share a funding key."""
+    full = [b for (b, _, _), v in rows.items() if v[1] == 1 and v[2]]
+    if not full or any(h not in seats or not 0 < seats[h].block_at_registration <= b <= through
+                       for b, h, _ in rows):
+        raise ValueError("the seat history cannot explain these promises")
+    for seat in seats.values():
+        if seat.coldkey in transfers and not transfers[seat.coldkey] < seat.block_at_registration <= through:
+            raise ValueError("registration outside the interval after the transfer and through the cutoff")
+
+    def cohort(wallets):
+        seated = {n.coldkey for n in seats.values()} & wallets
+        received = [(seats[h].coldkey, v[1]) for (_, h, _), v in rows.items() if seats[h].coldkey in seated]
+        scored = [c for c, score in received if score == 1]
+        return dict(recipients=len(wallets), with_seat=len(seated), submitted=len({c for c, _ in received}),
+                    answers=len(received), earned_full_score=len(set(scored)), full_scores=len(scored))
+
+    after = {c for c, b in transfers.items() if b > max(full)}
+    return dict(last_full_score_promise=max(full), all=cohort(set(transfers)),
+                through_that_promise=cohort(set(transfers) - after), after_that_promise=cohort(after))
+
+
+async def grants(chain, trace, rows):
+    """Check receipt events, registration times and actual seat fees. No external file hosts."""
+    import bittensor as bt
+    cutoff = trace["throughBlock"]
+    if cutoff > await chain.finalized_block():
+        raise ValueError("the sample block is not final")
+    graph = await wire.patient(lambda: chain.subnets.metagraph(763, block=cutoff))
+    seats = {n.hotkey: n for n in graph.neurons}
+    if len(seats) != len(graph.neurons) or not set(trace["labKeys"]) <= set(seats):
+        raise ValueError("duplicate or absent seats")
+    ours = {seats[h].coldkey for h in trace["labKeys"]}
+    if any(n.coldkey in ours for h, n in seats.items() if h not in trace["labKeys"]):
+        raise ValueError("another seat has a Lab funding key")
+
+    async def events(block):
+        return await wire.patient(lambda: chain.query(bt.storage.System.Events, block=block))
+
+    transfers, senders = {}, set()
+    for block, index in RECEIPTS:
+        if not 0 < block <= cutoff:
+            raise ValueError("grant outside sample")
+        tx = [e for e in await events(block) if e["extrinsic_idx"] == index]
+        amounts = [e["attributes"] for e in tx if e["module_id"] == "Balances" and e["event_id"] == "Transfer"
+                   and e["attributes"]["from"] in ours and e["attributes"]["amount"] == 30_000_000]
+        if len(amounts) != 1 or not any(e["module_id"] == "System" and e["event_id"] == "ExtrinsicSuccess" for e in tx):
+            raise ValueError(f"unconfirmed grant at {block}-{index}")
+        recipient = amounts[0]["to"]
+        if not recipient or recipient in transfers or recipient in ours:
+            raise ValueError("duplicate, missing or Lab recipient")
+        senders.add(amounts[0]["from"])
+        transfers[recipient] = block
+    if len(senders) != 1:
+        raise ValueError("unexpected grant sender count")
+
+    report = counts_by_recipient(rows, seats, transfers, cutoff)
+    fees, burns = [], []
+    for n in seats.values():
+        if n.coldkey not in transfers:
+            continue
+        block = n.block_at_registration
+        history = await events(block)
+        registered = [e for e in history if e["module_id"] == "SubtensorModule" and e["event_id"] == "NeuronRegistered"
+                      and e["attributes"] == (763, n.uid, n.hotkey)]
+        if len(registered) != 1:
+            raise ValueError(f"registration not found in block {block}")
+        tx = registered[0]["extrinsic_idx"]
+        costs = [e["attributes"]["actual_fee"] for e in history if e["extrinsic_idx"] == tx
+                 and e["module_id"] == "TransactionPayment" and e["event_id"] == "TransactionFeePaid"
+                 and e["attributes"]["who"] == n.coldkey]
+        if len(costs) != 1:
+            raise ValueError(f"registration fee missing at {block}")
+        fees.append(costs[0])
+        burn = await wire.patient(lambda: chain.query(bt.storage.SubtensorModule.Burn, [763], block=block - 1))
+        if type(burn) is not int or burn < 0:
+            raise ValueError(f"no burn quote before {block}")
+        burns.append(burn)
+    if fees:
+        report.update(registrations_checked=len(fees), fee_range_rao=[min(fees), max(fees)],
+                      preceding_block_burn_range_rao=[min(burns), max(burns)])
+    return report
+
+
+async def online(trace, rows, check_grants, lists):
     import bittensor as bt
     async with bt.Subtensor("test") as chain:
-        return await verify(chain, trace, lists)
+        missing = await verify(chain, trace, lists)
+        if check_grants:
+            print("Public transfers of 0.03 test TAO. Counts of funding keys, not people or eligibility.")
+            print(json.dumps(await grants(chain, trace, rows), indent=2))
+        return missing
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--published", help="URL or local directory with verdicts/one.json and verdicts/two.json")
     parser.add_argument("--chain", action="store_true", help="verify the commitment records on the Bittensor test network")
+    parser.add_argument("--grants", action="store_true", help="also check public test grants and seats. Includes --chain")
     parser.add_argument("--lists", action="store_true", help="also read public lists from miners. Their servers can see your IP")
     args = parser.parse_args()
     trace = json.loads(TRACE.read_text())
     try:
-        counts = summary(indexes(trace, args.published))
+        rows = indexes(trace, args.published)
+        counts = summary(rows)
         print(f"Two Lab reports, through {trace['throughBlock']:,}. Excluded our {len(trace['labKeys'])} declared keys.")
         print(json.dumps(counts, indent=2))
-        if args.chain or args.lists:
-            if asyncio.run(online(trace, args.lists)):
+        if args.chain or args.grants or args.lists:
+            if asyncio.run(online(trace, rows, args.grants, args.lists)):
                 raise SystemExit(2)
         else:
             print("No chain or miner request. Use --chain to check the commitments.")

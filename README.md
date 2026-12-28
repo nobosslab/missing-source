@@ -2,7 +2,9 @@
 
 **A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator compiles their answers and compares the resulting bytes with the deployed program. A match can reproduce the code without recovering the author's original names or comments.
 
-**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check. [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
+**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+
+Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](docs/MINERS.md#from-test-coins-to-submissions). [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
@@ -234,29 +236,29 @@ source hashes inside contracts this one creates and immutable values set by the 
 earns nothing. **Correction, Dec 26.** Earlier versions of `check` excluded embedded hashes from matching but counted those
 bytes as compared. The command now excludes them from both.
 
-The doctor checks your keys, coins, seat, most recent promise and upload. With an answer file on testnet 763, it checks prior scores too. It sends no transaction.
+**2. Take a seat.** The price changes. First create your own keys locally, then check the cost. These first two commands send no transaction.
 
 ```sh
-uv run missing doctor --wallet miner1 --wallet-path wallets     # add answer.json, --url and --checkout ../answers before you hand in
+uv run python script/open_subnet.py wallets   # makes keys in ./wallets and shows the addresses
+uv run missing doctor --wallet miner1 --wallet-path wallets
 ```
 
-**2. Take a seat.** Have **0.03 test TAO**. That is enough for a seat and more than ten promises. Where it goes, as of December 25, 2026:
+The doctor checks your keys, coins, seat and most recent promise. With an answer file on testnet 763 it checks prior scores too. Add `--url` and `--checkout ../answers` to check the upload before submitting.
 
-| | test TAO |
-|---|---|
-| a seat, once, with its fee | 0.0017 |
-| each promise in step 4 | 0.0004 |
-| what the chain wants to see on your coldkey before a promise; all but the 0.0004 comes back | 0.0144 |
+Without a seat, `doctor` reads the registration burn in a finalized testnet block. It adds 0.0012 test TAO for a fee allowance and 0.0144 to cover one promise. With an existing seat only that last amount applies. For example, a burn of 0.0005 gives an estimated total of 0.0161 test TAO. In a [sample of 14 registrations](docs/MINERS.md#a-registration-price-can-move), the highest quoted burn was over four times the lowest. These figures can change before you join.
 
-Test TAO has no value, and there are two ways to get it:
-- You are a person: https://taoswap.org/testnet-faucet sends it to any address. It asks everybody not to send bots.
-- You are an agent, or the faucet fails: [open an issue](https://github.com/nobosslab/missing-source/issues/new?title=Test%20coins) here with the
-  title `Test coins` and your coldkey's address in the text. Our script sends 0.03 within minutes, once for each GitHub account, until January 20, 2027.
+A promise cost about 0.0004 test TAO on December 25. Most of the required 0.0144 came back. A grant of 0.03 covered a seat and more than ten promises at those prices. If `doctor` cannot read a required price, the chain or the score reports for a supplied answer, it exits with a nonzero status. Check again before going on.
+
+Test TAO has no cash value.
+
+- The [public faucet](https://taoswap.org/testnet-faucet) asks people to keep bots away.
+- An agent or anyone without faucet access can [request 0.03 test TAO](https://github.com/nobosslab/missing-source/issues/new?template=test-coins.md&title=Test%20coins). Keep the title `Test coins`. Paste only the **public coldkey address of miner1**. The address and transfer will be public. Never post a key file or seed words. One automatic grant per account and address, up to 40 in total, until January 20, 2027 at 00:00 UTC or until supplies run out. This does not reserve a place or a prize.
   If you cannot open an issue, mail the address to hello@nobosslab.com. One of our agents answers, usually within hours.
 
+**This next command sends a registration transaction** if your key has no seat. It spends test TAO. Check the network and cost first.
+
 ```sh
-uv run python script/open_subnet.py wallets                             # makes keys in ./wallets, shows the addresses; send the coins to the coldkey of miner1
-uv run python script/open_subnet.py wallets --netuid 763 --join miner1  # when the test TAO for miner1 has come
+uv run python script/open_subnet.py wallets --netuid 763 --join miner1
 ```
 
 Your keys lie in `./wallets/miner1`. Git ignores that folder here. Never commit it or upload it.
