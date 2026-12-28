@@ -30,21 +30,28 @@ answer. What we lack: we are slower, we may fail, we read only Solidity on Ether
 
 ## The price per contract
 
-*Estimate:* **5 USD for a small contract, 15 for a middle one, 40 for a large one.**
+**No customer has paid for an order.** On the testnet, a buyer places an order by burning subnet coins. Our first estimate allowed three full runs per order. In our [six-order bounty](MINERS.md#how-many-keys-tried-each-order), 14 outside keys submitted 59 answers. Five keys tried every order. Individual orders drew 5 to 14 keys. We can count submissions. We cannot see how much work each took or whether miners shared results.
 
-| | small, under 2,500 instructions | middle, to 10,000 | large |
-|---|---|---|---|
-| model time per answer in our benchmark, at the list price of Claude Opus 5.6 | 0.45 USD | 1.90 USD | 6.00 USD |
-| × 3, because several miners try and one is paid | 1.35 | 5.70 | 18.00 |
-| × 2, because an order brings miners at most half of what was burned | 2.70 | 11.40 | 36.00 |
-| **price** | **5** | **15** | **40** |
+The [order rule](MECHANISM.md#buyers) directs at most half the value burned to miners. With stable prices, the most miners together could recover from a 15 USD order is 7.50 USD. Three runs at 1.90 USD each cost 5.70 USD. Four cost 7.60 USD, already over that ceiling.
 
-The first row comes from the log of our 17 runs, about 49 USD in all. The log does not show the output of each run, so we spread the
-session's total over them. The largest single one was about 12 USD. The upper end is set by the market: EVMDecompiler asks 12.45 USD
-for its best model, without a proof. The buyer burns the coin, so today this money pays miners through the coin's price and pays us nothing.
+### How many runs could the order cover?
 
-**Income beyond emission (a plan, not built).** An order would carry a fee of a tenth on top of what is burned: half for the validators who
-check the answer, half for the owner, who pays the machines and the clearing of sources from it. At our proposed prices the fee would be 0.50 to 4 USD per order. At 100 middle orders of 15 USD each, the total monthly fees would be 150 USD. Validators would get 75 USD and the owner 75 USD before costs (*estimate*).
+Amounts in USD. These are scenarios for a network with a valuable coin. A testnet order earns us zero.
+
+| Per contract | Small, under 2,500 instructions | Medium, up to 10,000 | Large |
+|---|---:|---:|---:|
+| Assumed model cost per full run | 0.45 | 1.90 | 6.00 |
+| Minimum burn for one run | 0.90 | 3.80 | 12.00 |
+| Minimum burn for three runs | 2.70 | 11.40 | 36.00 |
+| Minimum average burn if every submission cost a full run, 59 across six orders | 8.85 | 37.37 | 118.00 |
+| Original proposed burn | **5.00** | **15.00** | **40.00** |
+| Most full runs the proposal could cover | 5 | 3 | 3 |
+
+Multiply model cost by runs and double the result. These lower bounds omit machine costs beyond the model, verification, transaction fees and price changes. Mining rewards can be smaller, and one miner may collect them all. The cost bands are rough allocations from our estimate of about 49 USD of model time across 17 [benchmark runs](../README.md#what-the-reference-miner-can-do). We have no itemized bill for them.
+
+**What would change the price?** If each submission required a full run, the original prices would miss even model costs at the observed average. The [score check](https://nobosslab.com/missing-source/#status) lets a miner see a full score before starting. We need timed expense records from willing miners on a customer order to learn how much work repeats. The bounty offered 25 USDC under separate rules and attracted competition a regular order might never see.
+
+**What the Lab would earn.** Today's order burns pay no fee to the Lab. We have considered adding 10% on top of the burn and splitting it evenly between validators and the subnet owner. At 100 orders of 15 USD per month, that would mean 75 USD each for the validators as a group and the owner before costs. The fee is a proposal. We have no evidence for that sales volume.
 
 ## Testing demand
 

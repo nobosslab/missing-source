@@ -71,6 +71,29 @@ The count depends on our declaration of which keys we run. The two reports are o
 | 6 | 5 | 8,740,978 | 4 |
 | **Total** | **59** | **6 full scores** | **53** |
 
+## How many keys tried each order?
+
+All 59 outside submissions had different combinations of mining key and order. The six orders drew 14, 12, 9, 9, 10 and 5 keys respectively. Five keys submitted on all six orders. A miner can use several keys, reuse prior work or share results. A submitted answer tells us neither the cost of producing it nor whether the work began after the order arrived.
+
+After the report check above, run this from the repository root to reproduce the counts for [the price estimates](PITCH.md#the-price-per-contract).
+
+```sh
+python3 - <<'PY'
+from collections import Counter
+import json
+from pathlib import Path
+sample = json.loads(Path("web/miners.json").read_text())
+pairs = [(entry["hotkey"], answer["address"])
+         for entry in sample["commitments"] for answer in entry["submissions"]]
+assert len(pairs) == len(set(pairs)) == 59
+per_order = Counter(address for _, address in pairs)
+per_key = Counter(key for key, _ in pairs)
+assert set(per_order) == set(sample["orders"])
+print("Keys per order", [per_order[a] for a in sample["orders"]])
+print("Keys on every order", sum(n == len(per_order) for n in per_key.values()))
+PY
+```
+
 ## What still checks out independently?
 
 At finalized testnet block 8,761,930 we matched **39 of 39 commitments** to the channel at their stated blocks. This checks who posted each list digest. To repeat the extra step of checking the contents of those lists, use the following command. It contacts each public file host, which can see your IP address.
