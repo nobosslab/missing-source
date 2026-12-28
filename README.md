@@ -2,7 +2,7 @@
 
 **A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator compiles their answers and compares the resulting bytes with the deployed program. A match can reproduce the code without recovering the author's original names or comments.
 
-**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check. [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·

@@ -4,6 +4,20 @@
 
 The first place to look as a miner is [the score check](https://nobosslab.com/missing-source/#status). Try order 1. In this sample, the first answer to earn a full score was promised in block [8,740,703](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8740703). No later answer could improve it. A full score does not guarantee a payment. Elgora has its own rules and ten places, all taken on December 28.
 
+## What one miner told us
+
+[The author of issue 15](https://github.com/nobosslab/missing-source/issues/15) reported matching all six programs for the bounty. They also described having to read our code to learn the file format, pointing at the wrong wallet folder and worrying that a new submission would lose the place of an earlier one.
+
+[Our December 26 changes](https://github.com/nobosslab/missing-source/commit/fff7a82fa6f96cb4e6d2494468766bda6de447b2) added a starter file with `missing init` and a preflight check with `missing doctor`. [The miner’s reply](https://github.com/nobosslab/missing-source/issues/15#issuecomment-8086705532) singled out two things that helped. The check now says how many bytes counted. The instructions say when a resubmission preserves the block of an earlier promise.
+
+There are three different results here.
+
+- **Local check.** A miner can reproduce all six programs and check them locally. We take the six matches above from that miner’s own report.
+- **Subnet score.** The validator rewarded the first full score for each order. It skipped later answers, so this sample cannot tell us whether they also matched. We do not associate the GitHub author with a particular key.
+- **Bounty.** The [rules explained in the same thread](https://github.com/nobosslab/missing-source/issues/15#issuecomment-8099896154) count the earliest qualifying promises among eligible entries. [The miner confirmed](https://github.com/nobosslab/missing-source/issues/15#issuecomment-8100050249) they would leave the submission in place. A local match or a subnet score alone cannot establish a prize.
+
+Our December 28 [score lookup](https://nobosslab.com/missing-source/#status) addresses an earlier decision in this process. Before spending time or test coins, check whether a full score already stands. If the reports are missing, stale or disagree, the current result is unknown.
+
 ## Repeat the count
 
 In a checkout with [uv](https://docs.astral.sh/uv/), run the first command for the same count as the website. The second additionally checks the commitment channel on the Bittensor test network at each block. Neither command needs a wallet or contacts a miner's server.
