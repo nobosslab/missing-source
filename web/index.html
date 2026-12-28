@@ -60,11 +60,11 @@
     <figure class="portrait">
       <p class="stamp big" id="first-stamp">Found</p>
       <img src="faces/0xc186e6f0163e21be057e95aa135edd52508d14d3.png" width="94" height="93" alt="A square of black and white dots, like a bad photocopy.">
-      <figcaption>All the public could see of it: {{size}} bytes, one dot each. <span class="wider">The last 53 are a hash of the lost text and more notes of the compiler, so 8,668 are compared.</span></figcaption>
+      <figcaption>The deployed program has {{size}} bytes, one dot each. A match proves neither authorship nor safety.</figcaption>
     </figure>
     <div class="press">
       <p class="lead">Truebit never published this code. On January 8, 2026 it lost 26&nbsp;million USD through one unchecked plus sign.</p>
-      <p class="go"><button class="button" id="go" type="button" disabled>One moment …</button><span id="go-note">Your browser compiles the source we found and compares it with the program on Ethereum. A few seconds, no account.</span></p>
+      <p class="go"><button class="button" id="go" type="button" disabled>One moment …</button><span id="go-note">Check our Truebit reconstruction in your browser. All 8,668 compared bytes match. We exclude 53 bytes of compiler metadata.</span></p>
     </div>
     <div class="story">
       <figure class="excerpt">
@@ -98,7 +98,7 @@
 <section class="desk" id="check" aria-labelledby="h-check">
   <div class="inner">
     <h2 id="h-check">Check it yourself</h2>
-    <p class="intro">Your browser does all of it. It reads the program from Ethereum, loads the official Solidity compiler (about 7&nbsp;MB), compiles the source you see here and compares the two, byte by byte. Your text stays on your device.</p>
+    <p class="intro">Your browser does all of it. It reads the program from Ethereum, loads the official Solidity compiler (about 7&nbsp;MB), compiles the source you see here and compares the two, byte by byte. Your text stays on your device. Each result shows what the comparison leaves out. The original comments, names and intent may be lost even when every compared byte matches.</p>
     <fieldset class="pick" id="pick"><legend>Which contract?</legend></fieldset>
     <div class="bench">
       <div class="result">
