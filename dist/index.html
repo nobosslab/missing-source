@@ -43,11 +43,12 @@
     <p class="proof">Dec 28, 2026. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Two keys solved three orders each. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
     <button id="compare" type="button" aria-controls="agreement">Recount the keys and compare both reports</button>
     <a href="#status">Check an address</a>
+    <a href="#replay">Replay the 53 skips</a>
     <a href="https://nobosslab.github.io/missing-source-answers/live.html">Live board</a>
     <div id="agreement" role="status"></div>
     <details>
       <summary>What does this check?</summary>
-      <p>We exclude our <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">six declared keys</a> from the outside count. The button recounts all other submissions through testnet block 8,761,395 in both public reports, then compares every current grade. Our <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">validator</a> sets weights. A <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second Lab machine</a> repeats the work. Both can be wrong.</p>
+      <p>We exclude our <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">six declared keys</a> from the outside count. The button recounts all other submissions through testnet block 8,761,395 in both public reports, then compares every current grade. It also checks for submissions since Dec 28 at 20:30 UTC, just after the lookup opened. A daily grade here requires both reports to list a board and neither to show an order at or before that promise. Our <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">validator</a> sets weights. A <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second Lab machine</a> repeats the work. Both can be wrong.</p>
       <p>We separately matched all 39 commitments on the chain and retrieved lists covering 58 of 59 answers. One host did not resolve. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md">Repeat the check</a>. A full score does not guarantee a prize. All ten places were taken on December 28.</p>
       <p>Of the 16 wallets that received our <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md#from-test-coins-to-submissions">test coin grants</a>, 14 held seats. Keys linked to 12 of those wallets sent 54 of the 59 answers. Test coins have no cash value.</p>
       <p>Across the whole subnet, including Lab, our machines graded 18 of 76 submissions. They found <b>16/18 exact</b>. Four solutions predated the request and eleven others were our orders. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">One fresh board solve</a> came from our miner. In a separate <a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a> we matched 16/17. Six builds are public. <a href="#pilot">Pilot costs</a>.</p>
@@ -150,6 +151,34 @@
         <p class="lookup-hint">We placed all six orders. Testnet points have no cash value. All ten places for <a href="https://elgora.ai/bounties/19">Elgora 19</a> are taken. It has separate judging rules.</p>
       </div>
     </div>
+
+    <section class="history" id="replay" aria-labelledby="history-heading">
+      <div>
+        <p class="eyebrow">Testnet 763 · Dec 25–27, 2026</p>
+        <h3 id="history-heading">Could a miner have seen a full score in time?</h3>
+        <p>At the moment each miner made a promise, a lookup would have warned about <b>36 of the 53 skipped submissions</b>. None of the six answers that earned a full score would have triggered a warning.</p>
+        <p>We added the lookup on Dec 28. This replay uses the newest pair of reports committed at least five minutes before each lookup. We don’t know when miners started, what they saw or what they spent. The separate bounty could still give a miner a reason to submit.</p>
+        <p class="lookup-hint"><a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#could-the-miner-see-a-full-score">Repeat the replay</a> · <a href="#reports">Check which keys came back</a></p>
+      </div>
+      <div class="sheet replay-sheet">
+        <label for="lead">Look for a score</label>
+        <select id="lead">
+          <option value="0">At each promise</option>
+          <option value="30">30 minutes earlier</option>
+          <option value="60">1 hour earlier</option>
+        </select>
+        <button id="run-replay" type="button" class="button" aria-controls="replay-result">Replay 59 submissions</button>
+        <div id="replay-result" role="status"></div>
+        <details id="replay-detail" hidden>
+          <summary>Inspect all 59, one order at a time</summary>
+          <label for="order-history">Show</label>
+          <select id="order-history" aria-controls="order-table"></select>
+          <div id="order-table"></div>
+          <p class="lookup-hint">Times in UTC. The report time links to the pair saved together in one commit. Each block links to the promise. A miner can commit several answers at once.</p>
+        </details>
+        <noscript>Turn on JavaScript for the replay, or follow the link to repeat it offline.</noscript>
+      </div>
+    </section>
   </div>
 </section>
 
@@ -188,7 +217,8 @@
       <div>
         <h3 id="pilot">What earns cash?</h3>
         <p>On Dec 28 at 12:32 UTC the testnet <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-pay">burned 95.1% of the reward</a>. Test coins earn us nothing.</p>
-        <p>Our <a href="pilot.html">build check pilot</a> had <b>0 accepted orders and 0 USDC revenue</b> on Dec 28. Three places at 5 USDC each give a maximum of 15 USDC before costs. A customer pays only after confirming an on-time match. To break even, total costs including failed checks must stay within 5 USDC per paid check.</p>
+        <p>Our <a href="pilot.html">build check pilot</a> had <b>0 accepted orders and 0 USDC revenue</b> on Dec 29. An operator pays 5 USDC only after confirming an on-time match. Even selling all three places would bring in 15 USDC before costs, less than our 25 USDC bounty.</p>
+        <p>We <a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file">timed 54 checks</a> of prepared files. Including six misses, each match took 6.83 seconds on average, about 0.000078 USD of shared host time. Finding the source and serving a customer cost extra. We haven’t measured that work on a paid order.</p>
       </div>
       <div>
         <h3>Our own agent did 16 of 17. Why a market?</h3>

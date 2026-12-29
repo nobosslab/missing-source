@@ -2,6 +2,7 @@
 
     uv run python script/participation.py           # two public Lab reports and the frozen list of keys
     uv run python script/participation.py --chain   # also check historical commitments and block hashes
+    uv run python script/participation.py --times   # include --chain, check block times used in the replay
     uv run python script/participation.py --grants  # include --chain, check public test grants and seats
     uv run python script/participation.py --lists   # includes --chain, contacts miners for public lists only
 
@@ -14,6 +15,7 @@ import argparse
 import asyncio
 import json
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from missing import results, wire
@@ -74,7 +76,14 @@ def summary(rows):
                 skipped_as_solved=skipped)
 
 
-async def verify(chain, trace, lists):
+async def check_time(chain, number, times):
+    stamp = await wire.patient(lambda: chain.timestamp(number))
+    expected = times.get(str(number))
+    if not expected or stamp.tzinfo is None or stamp != datetime.fromisoformat(expected):
+        raise ValueError(f"replay time does not match at {number}")
+
+
+async def verify(chain, trace, lists, times=None):
     """Match the channel state at the stated block and find the miner key and digest in the block."""
     head = await chain.finalized_block()
     successes, downloads, matched, missing = 0, 0, 0, 0
@@ -94,6 +103,8 @@ async def verify(chain, trace, lists):
         block_hash, transactions = await wire.raw_block(chain, number)
         if c["blockHash"] != block_hash or not wire.promised_in(transactions, miner, note.digest):
             raise ValueError(f"chain record does not match at {number}")
+        if times is not None:
+            await check_time(chain, number, times)
         successes += 1
         confirmed_keys.add(miner)
         if not lists:
@@ -210,10 +221,16 @@ async def grants(chain, trace, rows):
     return report
 
 
-async def online(trace, rows, check_grants, lists):
+async def online(trace, rows, check_grants, lists, check_times=False):
     import bittensor as bt
     async with bt.Subtensor("test") as chain:
-        missing = await verify(chain, trace, lists)
+        times = json.loads(TRACE.with_name("lookup.json").read_text())["times"] if check_times else None
+        missing = await verify(chain, trace, lists, times)
+        if check_times:
+            cutoff = {"8762130": "2026-12-28T20:29:48Z", "8762131": "2026-12-28T20:30:00.001Z"}
+            for block in cutoff:
+                await check_time(chain, int(block), cutoff)
+            print("Matched every commitment time and both blocks around the return cutoff.")
         if check_grants:
             print("Public transfers of 0.03 test TAO. Counts of funding keys, not people or eligibility.")
             print(json.dumps(await grants(chain, trace, rows), indent=2))
@@ -224,6 +241,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--published", help="URL or local directory with verdicts/one.json and verdicts/two.json")
     parser.add_argument("--chain", action="store_true", help="verify the commitment records on the Bittensor test network")
+    parser.add_argument("--times", action="store_true", help="check the replay and return cutoff times. Includes --chain")
     parser.add_argument("--grants", action="store_true", help="also check public test grants and seats. Includes --chain")
     parser.add_argument("--lists", action="store_true", help="also read public lists from miners. Their servers can see your IP")
     args = parser.parse_args()
@@ -233,8 +251,8 @@ def main():
         counts = summary(rows)
         print(f"Two Lab reports, through {trace['throughBlock']:,}. Excluded our {len(trace['labKeys'])} declared keys.")
         print(json.dumps(counts, indent=2))
-        if args.chain or args.grants or args.lists:
-            if asyncio.run(online(trace, rows, args.grants, args.lists)):
+        if args.chain or args.grants or args.lists or args.times:
+            if asyncio.run(online(trace, rows, args.grants, args.lists, args.times)):
                 raise SystemExit(2)
         else:
             print("No chain or miner request. Use --chain to check the commitments.")

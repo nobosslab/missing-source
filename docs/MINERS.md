@@ -4,6 +4,12 @@
 
 The first place to look as a miner is [the score check](https://nobosslab.com/missing-source/#status). Try order 1. In this sample, the first answer to earn a full score was promised in block [8,740,703](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8740703). No later answer could improve it. A full score does not guarantee a payment. Elgora has its own rules and ten places, all taken on December 28.
 
+## Would a lookup have helped?
+
+[Replay each promise](https://nobosslab.com/missing-source/#replay) against the two earlier reports. At commitment time 36 of 53 skips could have drawn a warning. For six more the reports disagreed. An hour before commitment the count falls to 28 warnings. The six submissions that earned full scores were never flagged in any of the three runs. We added the lookup after those promises. A warning at submission time may come too late to save any work.
+
+[Repeat the calculation](CHECKS.md#repeat-the-lookup) without a wallet. [Count later submissions](CHECKS.md#did-anyone-come-back) separately. We show a new grade on an ordinary board only when there was no prior order for that address.
+
 ## What one miner told us
 
 [The author of issue 15](https://github.com/nobosslab/missing-source/issues/15) reported matching all six programs for the bounty. They also described having to read our code to learn the file format, pointing at the wrong wallet folder and worrying that a new submission would lose the place of an earlier one.

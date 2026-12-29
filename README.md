@@ -6,6 +6,8 @@
 
 **[Check the first bounty order](https://nobosslab.com/missing-source/#judges).** Both Lab reports give the same miner a score of 1 at promise block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
 
+**[Replay 53 skips](https://nobosslab.com/missing-source/#replay).** At promise time, our new lookup would have warned about 36 of the skips and none of the six full scores. An hour earlier, it would have warned about 28. Inspect each order and the reports available at the time. We don’t know actual start times or what miners spent.
+
 Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](docs/MINERS.md#from-test-coins-to-submissions). [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
@@ -27,7 +29,11 @@ The network figures are from **December 28, 2026 at 18:03 UTC**, block 8,761,395
 
 **[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. The count of outside submissions uses a fixed December 28 cutoff. The comparison of all grades uses the latest reports. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
 
-**[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** At that reading miners received 4.9% of the testnet reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on December 28. We take up to three agreements through January 10, 2027 at 5 USDC on Base per confirmed, on-time match. That caps gross revenue at 15 USDC. To break even, all pilot costs including failed checks must average at most 5 USDC per paid check. The miner bounty is a separate expense.
+**[Did miners return?](docs/CHECKS.md#did-anyone-come-back)** The same button counts new submissions since December 28 at 20:30 UTC, after the lookup went live. By December 29 at 08:38 UTC, zero of the 14 keys had submitted again. We count grades on the daily board separately from work on orders.
+
+**[How much does checking cost?](docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file)** We compiled all 18 graded files three times each. The 48 matches and six expected misses took 328 seconds. That is about 0.000078 USD of shared host time per match, including misses. This measures comparison of prepared files. Customer work also requires gathering inputs, preparing a build and helping the customer verify it.
+
+**[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** On December 28 at 12:32 UTC miners received 4.9% of the testnet reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on December 29. We take up to three agreements through January 10, 2027 at 5 USDC on Base per confirmed, on-time match. That caps gross revenue at 15 USDC. To break even, all pilot costs including failed checks must average at most 5 USDC per paid check. The miner bounty is a separate expense.
 
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
 program, so we do not publish answers for them ourselves. An outside miner can earn testnet rewards for a qualifying improvement. Where an answer can hurt

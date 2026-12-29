@@ -140,3 +140,66 @@ export function recount(first, second, trace) {
   const scoresPerKey = [...scoring.values()].sort((x,y)=>y-x);
   return {keys:keys.size,commitments:groups.size,attempts,skipped,scoring:scoring.size,full:winners.size,byOrder,winners,scoresPerKey};
 }
+
+// The original twelve orders through block 8,761,395. Both reports must still cover these.
+// Pairs from revision 82da3b5830ac045774a8e4cb0b9c6b4fcd1d8528 of the published board.
+export const originalOrders = [
+  ["0xdfa8ead9129d2053f307e9370570a33118619ea0", 8732086],
+  ["0x07adc6b34eb291aa4ca6418cdf21204a46363b79", 8733466],
+  ["0x452e253eeb3bb16e40337d647c01b6c910aa84b3", 8734397],
+  ["0x9cbe55fbdea69cd48d597e3f84368c041ac8c47a", 8740509],
+  ["0xb020ba9a95d2e8e5ed72fce4915299533144b0ff", 8740514],
+  ["0x063713a30832dd89a3868a88affa76dd36ee1cfb", 8740519],
+  ["0x5bd8e480270880ff2c02c7b30610d6823eb1748a", 8740524],
+  ["0xe50226fefcc9ccbd3a216b5256679f9df1e37132", 8740530],
+  ["0x7ce1079149934e10bc8812a8cf58fede1b133c6f", 8740534],
+  ["0x5366103add2bb251ebdf21c51f2cba27f15eb807", 8746753],
+  ["0x80d9d685a89c70f9a7afa798e99a4e085ba40ef9", 8753918],
+  ["0xb31556ea1a74b9e3669281c0dae822091da8107e", 8761132],
+];
+
+/** After the Dec 28 release at 20:28 UTC. First block at or after 20:30 UTC.
+ *  Counts observable keys. Neither report knows if a person received a private payment. */
+export function returns(first, second, trace, now = Date.now()) {
+  const cutoff = 8762131;
+  recount(first, second, trace);
+  const a = recent(first, "one", now), b = recent(second, "two", now);
+  const counts = compare(first, second);
+  requireField(!counts.conflicts && !counts.missing && counts.boards > 0 &&
+    [first, second].every(f => Date.parse(f.last_round) >= Date.parse("2026-12-28T20:30:00Z")));
+  const cohort = new Set(trace.commitments.map(c => c.hotkey));
+  const orderList = f => {
+    requireField(Array.isArray(f.orders) && f.orders.length >= originalOrders.length &&
+      f.since && typeof f.since === "object" && !Array.isArray(f.since));
+    const keys = new Map();
+    for (const o of f.orders) {
+      requireField(Number.isSafeInteger(o.block) && o.block > 0);
+      const addr = contractAddress(o.contract);
+      keys.set(addr, Math.min(keys.get(addr) ?? Infinity, o.block));
+    }
+    requireField(trace.orders.every(addr => keys.has(addr)) &&
+      originalOrders.every(([addr, block]) => keys.get(addr) === block));
+    return keys;
+  };
+  const x = orderList(first), y = orderList(second);
+  requireField(x.size === y.size && [...x].every(([addr, n]) => y.get(addr) === n));
+  const returned = new Set(), regular = new Set(), all = new Set();
+  let handIns = 0, boardGrades = 0;
+  for (const [k,v] of a) {
+    requireField(agreed(v, b.get(k)));
+    if (v.block < cutoff || Object.hasOwn(trace.labKeys, v.hotkey)) continue;
+    all.add(v.hotkey);
+    handIns++;
+    if (cohort.has(v.hotkey)) returned.add(v.hotkey);
+    const address = v.contract.toLowerCase();
+    // Require a grade and affirmative board evidence. A skipped row alone is insufficient.
+    if (v.score === null || (x.get(address) ?? Infinity) <= v.block) continue;
+    const day = first.since[address]?.day;
+    requireField(typeof day === "string" && day === second.since[address]?.day &&
+      Object.hasOwn(first.boards,day) && Object.hasOwn(second.boards,day));
+    boardGrades++;
+    if (cohort.has(v.hotkey)) regular.add(v.hotkey);
+  }
+  return {cutoff, cohort:cohort.size, returned:returned.size, regular:regular.size,
+    all:all.size, handIns, boardGrades};
+}

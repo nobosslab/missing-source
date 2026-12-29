@@ -49,7 +49,17 @@ Amounts in USD. These are scenarios for a network with a valuable coin. A testne
 
 Multiply model cost by runs and double the result. These lower bounds omit machine costs beyond the model, verification, transaction fees and price changes. Mining rewards can be smaller, and one miner may collect them all. The cost bands are rough allocations from our estimate of about 49 USD of model time across 17 [benchmark runs](../README.md#what-the-reference-miner-can-do). We have no itemized bill for them.
 
-**What would change the price?** If each submission required a full run, the original prices would miss even model costs at the observed average. The [score check](https://nobosslab.com/missing-source/#status) lets a miner see a full score before starting. We need timed expense records from willing miners on a customer order to learn how much work repeats. The bounty offered 25 USDC under separate rules and attracted competition a regular order might never see.
+**Would a lookup solve the problem?** Assume that every warning prevents a whole run, with each remaining submission costing one full run. Include every uncertain result. Here are the [six orders in the replay](CHECKS.md#could-the-miner-see-a-full-score).
+
+| Lookup time | Runs left on orders 1 to 6 | Average burn needed for small / medium / large, USD | Medium orders above the 15 USD proposal |
+|---|---|---|---:|
+| No lookup | 14, 12, 9, 9, 10, 5 | 8.85 / 37.37 / 118.00 | 6 of 6 |
+| At promise | 6, 5, 3, 2, 5, 2 | 3.45 / 14.57 / 46.00 | 3 of 6 |
+| 30 or 60 minutes earlier | 8, 7, 5, 3, 6, 2 | 4.65 / 19.63 / 62.00 | 4 of 6 |
+
+Even the favorable average of 14.57 USD hides a problem. The proposed price fails to cover model time on half the individual medium orders. An hour earlier it fails on four. This scenario assumes the same size for every order in a column. We have no miner bills, evidence of time saved or reason to assume an ordinary order would attract as much competition as our 25 USDC bounty. We need timed expense records from willing miners before setting a price.
+
+**How much does verification cost?** [All 18 graded files, each checked three times](CHECKS.md#what-did-it-cost-to-check-a-prepared-file), required 328 seconds. That comes to 0.000078 USD of shared host time per match including misses. Preparing a build for a customer is a separate expense. A dedicated month at 30.51 USD would require at least seven sales at the pilot price of 5 USDC before any other cost, assuming parity. Even three sales would bring in less than our 25 USDC bounty. We have set aside no new bounty for these pilots.
 
 **What the Lab would earn.** Today's order burns pay no fee to the Lab. We have considered adding 10% on top of the burn and splitting it evenly between validators and the subnet owner. At 100 orders of 15 USD per month, that would mean 75 USD each for the validators as a group and the owner before costs. The fee is a proposal. We have no evidence for that sales volume.
 
@@ -57,19 +67,13 @@ Multiply model cost by runs and double the result. These lower bounds omit machi
 
 **[Three public build checks](PILOTS.md)** for Ethereum contract owners and operators through January 10, 2027. They can come from our existing GitHub page or the demo. They get a time estimate first. We aim for 48 hours from agreement. They pay the Lab 5 USDC on Base only after confirming an exact match on compared bytes in their browser. Late, failed or unconfirmed checks bring zero. The most we can collect is 15 USDC before costs. The pilot measures willingness to pay for a reproducible build. A sale would still leave demand for paid subnet orders unproven.
 
-We will count requests, accepted jobs, on-time deliveries, customer confirmations, payments and our own costs separately. On December 28, 2026 the [public record](https://nobosslab.com/missing-source/pilot.html#orders) showed zero accepted orders and 0 USDC in revenue. To break even we need all pilot costs, including failed checks, to average at most 5 USDC per paid check. At 12:32 UTC [95.1% of the testnet reward](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) was burned. We count no cash from test tokens. We do not count our test orders or the six results sponsored by our miner bounty as purchases by customers. One unaffiliated payment would justify a follow-up about a second release. Zero paid checks means we have no evidence for raising the price or paying to attract more miners.
+We will count requests, accepted jobs, on-time deliveries, customer confirmations, payments and our own costs separately. On December 29, 2026 the [public record](https://nobosslab.com/missing-source/pilot.html#orders) showed zero accepted orders and 0 USDC in revenue. To break even we need all pilot costs, including failed checks, to average at most 5 USDC per paid check. On December 28 at 12:32 UTC [95.1% of the testnet reward](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) was burned. We count no cash from test tokens. We do not count our test orders or the six results sponsored by our miner bounty as purchases by customers. One unaffiliated payment would justify a follow-up about a second release. Zero paid checks means we have no evidence for raising the price or paying to attract more miners.
 
 ## The first user
 
-**The person at a security firm who writes the public report on the day after an unverified contract was drained.** Dedaub sees them
-already: ["when a hack happens, security researchers show up to decompile the attack contract"](https://dedaub.com/blog/decompile-bytecode-ai-reconstruction/).
-That report quotes lines of code. A decompiler gives lines that look right. We give lines that compile to the contract. For Truebit our agent needed two compiler runs and under 1 USD of model time (*estimate*), with a first report
-at hand.
+**Our first customer test is an Ethereum operator who wants to reproduce a public release.** They can supply a public source tree. We agree on an address and deadline, package the exact inputs and let the operator check the result locally. They can see which bytes match and which are excluded before paying. Their confirmation and payment would be evidence for this service. A paid subnet order remains a separate test.
 
-Since December 24, 2026 this user can order any Solidity contract without public source, also one that was drained an hour ago and is on no board.
-[One case, done as such a report](https://nobosslab.github.io/missing-source-answers/case-452e253e.html): a program without source that lost 27.349 WETH in July 2024, written back in 28 minutes, and the check it
-lacked. We ordered it ourselves.
-What still stands in the way: we have not spoken with one of these people yet, and nobody but us has ordered.
+An investigator writing a public incident report is another possible user. We [tried one such report](https://nobosslab.github.io/missing-source-answers/case-452e253e.html) on our own order. We have no sale to report from that work.
 
 ## What a mainnet subnet costs
 
@@ -112,8 +116,8 @@ that tell the same lie are believed when at most one other answers. Smaller ones
 - **Done in December:** the subnet, a [live page](https://nobosslab.github.io/missing-source-answers/live.html) read from the chain, a second machine
   that judges everything again, a command with which anybody can do the same (`uv run missing audit`), orders for any Solidity contract, and the
   rule against planted contracts, from the board of December 26 on.
-- **Since December 24:** we order contracts whose makers or users asked in public for help with their source, and hand those in, one a day at
-  most, each only after a second agent of ours cleared it. The [live page](https://nobosslab.github.io/missing-source-answers/live.html) lists them.
+- **December 29:** [measure the cost of checking](CHECKS.md), replay late submissions and count returning miner keys. We placed every testnet order ourselves. Solving an order we funded gives us evidence about supply.
+- **Through January 10:** take up to three public build checks. Report accepted orders, confirmations, payments, time and costs separately. Keep the 25 USDC bounty separate from those sales.
 - **January:** a second validator with its own seat. Ten talks with people who write reports after attacks.
 - **February:** the first miner who comes without a bounty, and the first order that is not ours. Every source shown without the miner's comments first, so
   that a false one has no place to stand.

@@ -1,0 +1,220 @@
+{
+  "builds": [
+    {
+      "address": "0x3bfd45d8b30948beea1610f8338a4076c88cba62",
+      "digest": "2ec8f2e31fae64a35e7c6f78cd7216c7023d975c133c40a846d9d421e1ae7587",
+      "block": 8722554,
+      "exact": true,
+      "version": "0.8.39",
+      "codeHash": "ff0f8a10f2af68627737e5e132a19df7f3ec29e96a1d1b06c955efb27b247b12"
+    },
+    {
+      "address": "0x7ecad265e9161fa2c534f53c75d378a8ba6b5731",
+      "digest": "278c3c1a0ca6acc9c1bb3454cac35eb9865a26ac885ad727432e69896dd13238",
+      "block": 8722554,
+      "exact": true,
+      "version": "0.8.24",
+      "codeHash": "9610474e208e865195842b05d953824445e97afd74c4baebe72b96388cef2a80"
+    },
+    {
+      "address": "0x8d8210a0252a706cb5de0c6f8e46b6d3692afc19",
+      "digest": "e1d506a73dd7423d923b55aa05278dff64bdaa484d73f09b357a9b06ffc754e1",
+      "block": 8722554,
+      "exact": true,
+      "version": "0.5.17",
+      "codeHash": "b0362aabae82d9b2ddb3b1b16503a14b678264527dad41b89323d47e8f7e4b2c"
+    },
+    {
+      "address": "0xdfa8ead9129d2053f307e9370570a33118619ea0",
+      "digest": "feee3a101e4d013db73b6a41832f43cfa4bf9e8c8baa99e2a0f53d156bd03125",
+      "block": 8732097,
+      "exact": false,
+      "version": "0.8.25",
+      "codeHash": "f90c52bee998bbb5da41afb8331cbbb2f2c4869c2521f2a16f7f0f314f68b6f6"
+    },
+    {
+      "address": "0xdfa8ead9129d2053f307e9370570a33118619ea0",
+      "digest": "12290285eca14fc6e39287554140c39616a0ca6f13dfbc48a3b4a03e9dc62dab",
+      "block": 8732262,
+      "exact": false,
+      "version": "0.8.25",
+      "codeHash": "f90c52bee998bbb5da41afb8331cbbb2f2c4869c2521f2a16f7f0f314f68b6f6"
+    },
+    {
+      "address": "0xdfa8ead9129d2053f307e9370570a33118619ea0",
+      "digest": "ae1ab3584201d7c18fdf3290797b1ed640c37d3dff2f8647eff48214c1859c34",
+      "block": 8732367,
+      "exact": true,
+      "version": "0.8.25",
+      "codeHash": "f90c52bee998bbb5da41afb8331cbbb2f2c4869c2521f2a16f7f0f314f68b6f6"
+    },
+    {
+      "address": "0x07adc6b34eb291aa4ca6418cdf21204a46363b79",
+      "digest": "a64c6b45dfa23593a3d1263ce9b658397ec61aba75713e8a5007b90e1ca21733",
+      "block": 8733469,
+      "exact": true,
+      "version": "0.8.22",
+      "codeHash": "c2a929e9d4fc9b11fab2654f8d4a574967d659f6de72faa50001894f55d6b6d3"
+    },
+    {
+      "address": "0x452e253eeb3bb16e40337d647c01b6c910aa84b3",
+      "digest": "d90cdb595b7c315f1e0c0d80420af3ad177d339d0406050b13572b9812659dbe",
+      "block": 8734402,
+      "exact": true,
+      "version": "0.8.20",
+      "codeHash": "57f9f8fe8dd72db1efd030483a50c3b8f535be692c079481cfd030564835e5ac"
+    },
+    {
+      "address": "0x005ee5025dd27a99418bd33690c8def042310c82",
+      "digest": "bbed63b79aa1b6c1222cb6d86ec5b1338273876cd59c6569bea3e783498330c9",
+      "block": 8737486,
+      "exact": true,
+      "version": "0.8.20",
+      "codeHash": "a8ca9bda9e806177703888901af5fa7e7c63e29da4c8db02ec1335f70bfb6d64"
+    },
+    {
+      "address": "0x9cbe55fbdea69cd48d597e3f84368c041ac8c47a",
+      "digest": "d2f4837fd1ef62a1f068e791061723c1aef1457c913c505c378b61f0e0d3f87a",
+      "block": 8740703,
+      "exact": true,
+      "version": "0.8.25",
+      "codeHash": "9276ce380ba65866937074c436d830e98d46b5867f2d549028caea2b17da24f4"
+    },
+    {
+      "address": "0xe50226fefcc9ccbd3a216b5256679f9df1e37132",
+      "digest": "5aee021ff5fdd0b0d66bc94eb77a5b06effa8ffa04446adbd3838fa1d0f8c920",
+      "block": 8740703,
+      "exact": true,
+      "version": "0.8.16",
+      "codeHash": "cf240341cb15e621b98f60c77dd7c5adbdacb2241492ab0655264c5824def28e"
+    },
+    {
+      "address": "0xb020ba9a95d2e8e5ed72fce4915299533144b0ff",
+      "digest": "2600f24a44acd44abfab96a0da6c7069d86847a68e882534078695e04b954b9b",
+      "block": 8740736,
+      "exact": true,
+      "version": "0.8.20",
+      "codeHash": "58fd495ad6a98feb945d409cb2b77c63c7b3777307a1142cff5b9e1a8067947f"
+    },
+    {
+      "address": "0x063713a30832dd89a3868a88affa76dd36ee1cfb",
+      "digest": "3b79f6e92b1aaa6f6bcfe63333fabe6a645f82771cfa6f962d61860b45b51ba2",
+      "block": 8740746,
+      "exact": true,
+      "version": "0.8.17",
+      "codeHash": "da7c375fcf3c973c43b2a8d20f3f77779a4ba29bc0da9ecde45b9d6baf3663a3"
+    },
+    {
+      "address": "0x5bd8e480270880ff2c02c7b30610d6823eb1748a",
+      "digest": "de814cfeb287ff16cd6969d6dbc329a3cd1e1862e3897f0ec26d7d9213667419",
+      "block": 8740772,
+      "exact": true,
+      "version": "0.8.10",
+      "codeHash": "d9c4b8c4bba9c141e3e5029d997c198dc90b1666a1a48730df415554bb6dbe20"
+    },
+    {
+      "address": "0x7ce1079149934e10bc8812a8cf58fede1b133c6f",
+      "digest": "90e978bea9a6a92f85c5ab8ddd53d20b1cffc8bd68b3b3a101223cbbd635babb",
+      "block": 8740978,
+      "exact": true,
+      "version": "0.8.27",
+      "codeHash": "95916cb768446c8eb5ead89eccf1135ded8c170128c37364bbb6ba63d680562b"
+    },
+    {
+      "address": "0x5366103add2bb251ebdf21c51f2cba27f15eb807",
+      "digest": "04f0270bcac14c9b5497e3b30e32e7f60eceb386bf47eba552ab742016061d80",
+      "block": 8746757,
+      "exact": true,
+      "version": "0.8.15",
+      "codeHash": "011e5b620a0bb47e96478ad8fa86edf403a4dbb67549bd25f8477515f04651e7"
+    },
+    {
+      "address": "0x80d9d685a89c70f9a7afa798e99a4e085ba40ef9",
+      "digest": "747eeaa72dcf5e67c0a71f12f40bb473c1c8a5c467ba15124bbea19b97b616fa",
+      "block": 8753923,
+      "exact": true,
+      "version": "0.8.18",
+      "codeHash": "04ab3bcdc4f0c5a7b50785bca1274a98ffb3aac1133b660652aa986d73544fa5"
+    },
+    {
+      "address": "0xb31556ea1a74b9e3669281c0dae822091da8107e",
+      "digest": "ae07ee02c727b167f58acefb4e40bd47d344e708511420c2c682165253bbe3f0",
+      "block": 8761135,
+      "exact": true,
+      "version": "0.8.7",
+      "codeHash": "d2485b54346b46834f75cb0fe4e5ed4322e9706bc711016efeaf9789e681fab2"
+    }
+  ],
+  "compilers": {
+    "0.5.17": {
+      "file": "soljson-v0.5.17+commit.d19bba13.js",
+      "sha256": "dac1bc7560247d3e69bce9891f7eb2218a6a8d0106d9cdb4de8e03ede4546153",
+      "bytes": 12395217
+    },
+    "0.8.15": {
+      "file": "soljson-v0.8.15+commit.e14f2714.js",
+      "sha256": "71135e459d691767ce3453bab4564ef4a640dd50182da36517cbc1f96c1d4c7c",
+      "bytes": 8479007
+    },
+    "0.8.17": {
+      "file": "soljson-v0.8.17+commit.8df45f5f.js",
+      "sha256": "617828e63be485c7cc2dbcbdd5a22b582b40fafaa41016ad595637b83c90656c",
+      "bytes": 8468401
+    },
+    "0.8.20": {
+      "file": "soljson-v0.8.20+commit.a1b79de6.js",
+      "sha256": "5c509f760dc110a695c8b39bbc21e08c17dee431aa14d606f59e623d7c3cc657",
+      "bytes": 8802374
+    },
+    "0.8.24": {
+      "file": "soljson-v0.8.24+commit.e11b9ed9.js",
+      "sha256": "11b054b55273ec55f6ab3f445eb0eb2c83a23fed43d10079d34ac3eabe6ed8b1",
+      "bytes": 8860225
+    },
+    "0.8.27": {
+      "file": "soljson-v0.8.27+commit.40a35a09.js",
+      "sha256": "d91c08277f801321af4e80958015aea18b41c01d2c6a38310a23014485b0e51c",
+      "bytes": 9140885
+    },
+    "0.8.7": {
+      "file": "soljson-v0.8.7+commit.e28d00a7.js",
+      "sha256": "663ba99f7c7ee907f0f03227502d48a78256c3c292ace3b79a5d3eb510665306",
+      "bytes": 25947744
+    },
+    "0.8.10": {
+      "file": "soljson-v0.8.10+commit.fc410830.js",
+      "sha256": "5eaee3240a06891abf5ac70c75caf9a0c33ebe9a2736abdaa22a337f86c22933",
+      "bytes": 27036439
+    },
+    "0.8.16": {
+      "file": "soljson-v0.8.16+commit.07a7930e.js",
+      "sha256": "27b2820ef93805a65c76b7945a49432582d306fd17a28985709a51e6403677c2",
+      "bytes": 8497322
+    },
+    "0.8.18": {
+      "file": "soljson-v0.8.18+commit.87f61d96.js",
+      "sha256": "d82bdcba2c386d60b33aca148a9cfdf097551f68c5e45d8ec01aebbafacf5075",
+      "bytes": 8536222
+    },
+    "0.8.22": {
+      "file": "soljson-v0.8.22+commit.4fc1097e.js",
+      "sha256": "92d283c545395b91a656fa1ec94d567a464bca55aebcdbb99debf42b43026845",
+      "bytes": 8653825
+    },
+    "0.8.25": {
+      "file": "soljson-v0.8.25+commit.b61c2a91.js",
+      "sha256": "f8c9554471ff2db3843167dffb7a503293b5dc728c8305b044ef9fd37d626ca7",
+      "bytes": 8913930
+    },
+    "0.8.39": {
+      "file": "soljson-v0.8.39+commit.ce47f2c8.js",
+      "sha256": "f0458011dbcd48eb1e8e3311ed92d2c34906e5e55bf516c626b1efaf5d44fa58",
+      "bytes": 10912557
+    }
+  },
+  "ethereum": {
+    "number": "0x197f29d",
+    "hash": "0x9f2833e136db999da0c765b16fea3141709e9ef335c1902c8aad6467b4eb22c9",
+    "timestamp": "0x6b3385d7"
+  }
+}

@@ -317,3 +317,29 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
   .lookup-actions { gap: 6px 12px; }
   .lookup-actions .button { padding: 12px 16px; }
 }
+
+/* Replay an earlier decision next to today's score check. */
+.history { border-top: 2px solid; margin-top: 44px; padding-top: 32px; scroll-margin-top: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px clamp(36px,6vw,92px); align-items: start; }
+.history .eyebrow { font: 14px/1.5 Fragment, Menlo, monospace; text-transform: uppercase; }
+.history h3 { margin: 8px 0 20px; font-size: clamp(29px, 3vw, 46px); line-height: 1.03; letter-spacing: -.025em; }
+.history p + p { margin-top: 12px; }
+.replay-sheet { border: 1px solid; padding: clamp(17px,2.4vw,36px); box-shadow: 0 2px 6px #0002; }
+.replay-sheet label { font-size: 15px; font-weight: 700; margin-right: 10px; }
+.replay-sheet select { max-width: 100%; padding: 8px; border: 1px solid; background: var(--paper); border-radius: 0; margin: 8px 0; font-size: 16px; }
+#run-replay { margin-top: 10px; }
+#replay-result:not(:empty), #replay-detail { margin-top: 18px; padding-top: 16px; border-top: 1px dashed; }
+.replay-bar { display: flex; margin: 20px 0 10px; height: 22px; background: #e4e0d9; }
+.replay-key { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 14px; }
+.replay-key span::before { content:""; display:inline-block; vertical-align: middle; margin-right: 6px; width:12px; height:12px; }
+.replay-key .warned::before, .replay-bar .warned { background:var(--red); }
+.replay-key .unclear::before, .replay-bar .unclear { background:repeating-linear-gradient(-45deg, var(--ink) 0 2px, var(--paper) 2px 5px); }
+.replay-key .early::before, .replay-bar .early { background:var(--ink); }
+#replay-cost { border-top: 1px dashed; padding-top: 16px; margin-top: 18px; }
+#replay-cost summary, #replay-detail summary { font-weight: 650; cursor: pointer; margin-bottom: 8px; }
+#order-table { max-width: 100%; max-height: 300px; overflow: auto; margin: 8px 0 14px; }
+#order-table table { width: 100%; border-collapse: collapse; text-align:left; font-size: 14px; line-height: 1.32; font-variant-numeric: tabular-nums; }
+#order-table caption { text-align:left; padding-bottom: 10px; font-weight: 650; }
+#order-table th { position: sticky; top: 0; background: var(--paper); }
+#order-table th, #order-table td { border-bottom: 1px solid #0003; padding: 7px 4px; }
+#order-table a { text-decoration-thickness: 1px; }
+@media (max-width: 850px) { .history { grid-template-columns:1fr; } }

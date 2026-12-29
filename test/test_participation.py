@@ -153,3 +153,17 @@ def test_check_grant_receipts(monkeypatch, problem):
         assert got["after_that_promise"]["with_seat"] == 0
         assert got["fee_range_rao"] == [1085000, 1085000]
         assert got["preceding_block_burn_range_rao"] == [500000, 500000]
+
+
+def test_replay_time_including_milliseconds():
+    from datetime import datetime
+
+    class Chain:
+        async def timestamp(self, number):
+            assert number == 8762131
+            return datetime.fromisoformat("2026-12-28T20:30:00.001+00:00")
+
+    asyncio.run(proof.check_time(Chain(), 8762131, {"8762131": "2026-12-28T20:30:00.001Z"}))
+    for times in ({}, {"8762131": "2026-12-28T20:30:00Z"}, {"8762131": "2026-12-28T20:30:00.001"}):
+        with pytest.raises(ValueError, match="replay time"):
+            asyncio.run(proof.check_time(Chain(), 8762131, times))
