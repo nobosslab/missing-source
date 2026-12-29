@@ -1,3 +1,5 @@
+import { mountRace } from "./race.mjs";
+import races from "./race.json" with {type:"json"};
 import { archive, replay, scenario } from "./replay.mjs";
 import { compare as compareReports, contractAddress, recount, returns, standing } from "./compare.mjs";
 import { locate, readSubmission } from "./submission.mjs";
@@ -6,6 +8,18 @@ import trace from "./miners.json" with {type:"json"};
 import { AGREES, DIFFERS, LEFT_OUT, FROM_CHAIN, Problem, build, codeAt, compare, compiler, sourceOf } from "./check.js";
 
 const $ = (id) => document.getElementById(id);
+mountRace(races);
+// The board is added above these sections after the first HTML layout. A direct
+// link can land inside that new board. Let a reader who already moved keep their place.
+const targetAtOpen = location.hash;
+const targetBelowBoard = ["#build-race", "#replay", "#pay", "#pilot", "#status", "#check", "#join"].includes(targetAtOpen);
+const readerMoved = new AbortController();
+if (targetBelowBoard) {
+  for (const event of ["pointerdown", "wheel", "keydown", "touchstart", "hashchange"]) {
+    window.addEventListener(event, () => readerMoved.abort(), { passive: true, signal: readerMoved.signal });
+  }
+}
+
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const number = (n, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
 const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -693,6 +707,20 @@ if (initialJudgeVisit && location.hash === "#judges" && revision === 1 && !now.e
   // The example buttons above the score card have only just acquired their height.
   await document.fonts.ready;
   $("judges").scrollIntoView({behavior:"instant"});
+}
+if (targetBelowBoard) {
+  // A pending smooth fragment scroll and the board's first font layout can both move
+  // the viewport. Wait for loaded assets, then let the new layout paint first.
+  if (document.readyState !== "complete") {
+    await new Promise(resolve => window.addEventListener("load", resolve, {once:true}));
+  }
+  await document.fonts.ready;
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (!readerMoved.signal.aborted && location.hash === targetAtOpen &&
+      performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
+    $(targetAtOpen.slice(1))?.scrollIntoView({behavior: "instant"});
+  }
+  readerMoved.abort();
 }
 const asked = board.found.find((f) => `#${f.address}` === location.hash.toLowerCase());
 if (asked) await show(asked);

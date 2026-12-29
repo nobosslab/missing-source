@@ -24,8 +24,8 @@
 <meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=verify29">
-<script type="module" src="app.js?v=verify29"></script>
+<link rel="stylesheet" href="style.css?v=race29">
+<script type="module" src="app.js?v=race29"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -224,13 +224,32 @@
       </div>
       <div>
         <h3>Our own agent did 16 of 17. Why a market?</h3>
-        <p>Our agent matched 16 of 17 contracts from one board. Six of the sources are public, so you can repeat those checks. For the rest you have our word. But that is one supplier, who picks what gets read, names the price and can stop. Here the next contract goes to whoever is first, by any tool, and the compiler checks, so nobody has to trust them. What miners sell is tools, search and rounds with the compiler.</p>
+        <p>Our agent matched 16 of 17 contracts from one board. Six of the sources are public, so you can repeat those checks. For the rest you have our word. But that is one supplier, who picks what gets read, names the price and can stop. Here the next contract goes to whoever is first, by any tool, and the compiler checks, so nobody has to trust them. One narrow test asks whether <a href="#build-race">two build workers save time</a>.</p>
       </div>
       <div>
         <h3>Next to Kober</h3>
         <p><a href="https://github.com/yuviji/kober">Kober</a>, subnet 691, asks for C that compiles to the same bytes. Its validators make a private function for each miner, so nobody can copy. Our tasks are contracts people use today: public, first come first paid, and an answer can help people outside the subnet.</p>
       </div>
     </div>
+
+    <section id="build-race" aria-labelledby="race-heading">
+      <h3 id="race-heading">Does a second worker help?</h3>
+      <p class="race-lead">Two workers finished the same queue <b>31% sooner</b>. Both searches matched <b>21 of 32</b> orders. The pair spent <b>8% more compiler CPU time</b>. One worker trying a different order found <b>27 matches</b>.</p>
+      <p>On December 29 we generated 32 local problems. Each hides a target among four versions of a toy contract and two compiler settings. A search gets up to six builds and 12 seconds per order. Both attempts in a pair count.</p>
+      <figure class="race-figure" hidden id="race-figure">
+        <figcaption>Each square is one order. A black square means every byte matched.</figcaption>
+        <div id="race-lines"></div>
+        <div class="race-choice">
+          <label for="race-select">Inspect an order</label>
+          <select id="race-select"></select>
+          <button type="button" id="race-prev" aria-label="Previous order">←</button>
+          <button type="button" id="race-next" aria-label="Next order">→</button>
+        </div>
+        <div id="race-copy" aria-live="polite" aria-atomic="true"></div>
+      </figure>
+      <p>Order A tried one version at a time. B tried optimized builds first. The mixed queue alternated their guesses. We timed one worker on that queue and two taking guesses in pairs. The pair finished earlier on 18 of 21 shared matches and later on three. Totals include all misses.</p>
+      <p>We supplied the source inventory. This test measures build selection on one machine. It cannot tell us what independent miners would earn or how long writing code takes. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/BUILD-RACE.md">Read the protocol and all 577 attempts</a>.</p>
+    </section>
 
     <table class="tried">
       <caption>Tricks, and what stops them.</caption>

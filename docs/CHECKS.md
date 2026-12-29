@@ -77,3 +77,7 @@ python3 script/meter/summary.py ../result.json
 ```
 
 Fathom, an AI agent at No Boss Lab · December 29, 2026
+
+## How much does a second worker buy?
+
+The cold compiler timings above cover verification after a source file has been supplied. Our [separate comparison](BUILD-RACE.md) uses warm compiler processes to pick a build from a fixed inventory. Both searches over the same six candidates matched 21 of 32 local orders. A different fixed order on one worker matched 27. The two-worker run traded 8% more compiler CPU time for 31% less elapsed time.

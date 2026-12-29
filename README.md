@@ -12,6 +12,8 @@ Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](d
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
+**[Compare one and two build workers](https://nobosslab.com/missing-source/#build-race)** on 32 new local orders. For the same six-guess queue, two workers took 31% less time and 8% more compiler CPU time. Both searches matched 21 orders. A single worker using a different fixed order matched **27**. [Check all 577 attempts](docs/BUILD-RACE.md). We supplied the source inventory, so the trial cannot price writing the missing code.
+
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
 **Film correction at 0:52.** Two rules changed on December 26. Partial answers now earn only for functions
