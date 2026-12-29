@@ -41,6 +41,10 @@ button { cursor: pointer; }
 #agreement:empty { display: none; }
 #agreement { order: 1; background: var(--paper); border-left: 5px solid var(--ink); flex-basis: 100%; padding: 12px 18px; }
 #agreement strong { font-size: 20px; }
+#agreement table { margin-block: 10px; width: min(100%, 32em); border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+#agreement th, #agreement td { padding: 5px 0; border-bottom: 1px solid #0003; }
+#agreement td:nth-child(2) { font: 13px Fragment, Menlo, monospace; }
+#agreement tr > :nth-child(n+3) { text-align: right; }
 @media (max-width: 650px) {
   .reports { font-size: 14px; gap: 7px 12px; }
   .reports button { width: 100%; }
@@ -122,6 +126,10 @@ figcaption { font-size: 15px; line-height: 1.4; margin-top: 8px; }
 .pick :checked + span { background: var(--ink); color: var(--paper); }
 .pick input:not(:checked):hover + span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .pick :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+#submission { margin-bottom: 20px; border-left: 5px solid var(--ink); padding: 8px 14px; scroll-margin-top: 16px; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+#submission strong { font-size: 18px; }
+#submission code { font-size: 13px; }
+#submission p + p { margin-top: 3px; }
 .bench { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 64px); align-items: start; }
 .run { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 20px; }
 .run p { font-size: 15px; }
@@ -134,7 +142,7 @@ figcaption { font-size: 15px; line-height: 1.4; margin-top: 8px; }
 .steps li { border-top: 1px solid var(--ink); padding: 8px 0; }
 #verdict { position: relative; margin: 18px 0 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 #verdict:empty { display: none; }
-.cells { position: relative; } .cells .stamp { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: clamp(76px, 8vw, 116px); animation: press .22s ease-in; }
+.cells { position: relative; overflow: hidden; } .cells .stamp { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: clamp(min(18vw, 76px), 8vw, 116px); animation: press .22s ease-in; }
 @keyframes press { from { scale: 1.5; opacity: 0; } }
 #verdict .says { font-weight: 900; font-size: clamp(32px, 3.2vw, 46px); line-height: 1; letter-spacing: -.03em; }
 #verdict pre { font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; border-left: 3px solid var(--red); padding-left: 12px; }
@@ -143,7 +151,8 @@ figcaption { font-size: 15px; line-height: 1.4; margin-top: 8px; }
 .bytes mark { background: var(--red); color: #fff; padding: 2px 3px; margin: 0 -3px; }
 .source { min-width: 0; }
 .source-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; min-height: 48px; margin-bottom: 20px; }
-.source-head select { max-width: 100%; background: var(--paper); border: 2px solid var(--ink); border-radius: 0; padding: 6px 8px; margin-left: 6px; font: 15px Fragment, monospace; }
+.source-head label { max-width: 100%; display: flex; align-items: center; }
+.source-head select { min-width: 0; max-width: 100%; background: var(--paper); border: 2px solid var(--ink); border-radius: 0; padding: 6px 8px; margin-left: 6px; font: 15px Fragment, monospace; }
 .source-do { display: flex; gap: 20px; }
 .paper-code { --pad: 14px; position: relative; overflow: hidden; border: 2px solid var(--ink); height: clamp(420px, 74vh, 720px); background: #fff; }
 .paper-code .numbers { position: absolute; left: 0; top: 0; width: 48px; padding: var(--pad) 10px var(--pad) 0; text-align: right; font-size: 14px; line-height: 21px; color: #6b6b6b; }
@@ -249,13 +258,13 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
   .portrait img { height: 220px; object-fit: cover; object-position: 0 40%; } .result { max-width: 560px; }
 }
 @media (max-width: 700px) {
-  .top nav a:nth-child(n+4) { display: none; }
+  .top nav a:nth-child(n+5) { display: none; }
   .go { flex-wrap: wrap; }
   .go span { max-width: none; }
 }
 @media (max-width: 560px) {
   body { font-size: 16px; }
-  .top { padding-block: 14px 14px; } .top nav { gap: 14px; font-size: 15px; } .top .name { font-size: 20px; } .top .line { font-size: 15px; }
+  .top { padding-block: 14px; column-gap: 10px; } .top nav { gap: 9px; font-size: 14px; } .top .name { font-size: 19px; } .top .line { font-size: 15px; }
   .top .proof { font-size: 13.5px; line-height: 1.35; }
   .first .tape { width: 64px; height: 22px; } .first .tape.a { left: -22px; top: 8px; } .first .tape.b { right: -22px; top: 6px; }
   .wider { display: none; } .go { flex-direction: column; align-items: stretch; gap: 10px; } .go .button { font-size: 19px; } .go span { font-size: 15px; } .first-body { row-gap: 16px; }
@@ -287,6 +296,8 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
 .score-paper { box-shadow: 0 2px 6px #0002; border: 1px solid var(--ink); padding: clamp(20px,3vw,40px); overflow-wrap: anywhere; }
 .score-paper .tape.a { top: -13px; left: 36%; rotate: -4deg; }
 .score-paper h3 { font-size: clamp(24px, 2.5vw, 40px); }
+#judges, #score-result { scroll-margin-top: 24px; }
+.offer small { display: block; margin-top: 6px; }
 .score-paper .sample-orders { margin-top: 22px; gap: 6px; border-top: 1px solid; padding-top: 15px; }
 .sample-orders button { font: 600 15px/1.25 Franklin,sans-serif; padding: 10px 13px; background: transparent; border: 1px solid var(--ink); }
 .sample-orders button:is(:hover,[aria-pressed=true]) { color: var(--paper); background: var(--ink); }
@@ -301,6 +312,8 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
 }
 @media (max-width: 450px) {
   .score-paper .sample-orders button { flex: 1 1 26%; }
+  #submission { padding: 4px 10px; font-size: 14px; margin-bottom: 14px; }
+  #submission code, #score-result code { font-size: 12px; display: block; }
   .lookup-actions { gap: 6px 12px; }
   .lookup-actions .button { padding: 12px 16px; }
 }
