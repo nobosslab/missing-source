@@ -1,4 +1,5 @@
 import { compare as compareReports, contractAddress, recount, standing } from "./compare.mjs";
+import { locate, readSubmission } from "./submission.mjs";
 import trace from "./miners.json" with {type:"json"};
 // Everything that comes from the chain or from a miner is put on the page as text, never as HTML.
 import { AGREES, DIFFERS, LEFT_OUT, FROM_CHAIN, Problem, build, codeAt, compare, compiler, sourceOf } from "./check.js";
@@ -203,6 +204,7 @@ function measure() {
   band.style.setProperty("top", `calc(var(--pad) + ${at * LINE}px)`);
   $("why").textContent = at < 0 ? "" : `Line ${at + 1}. ${mark.why}`;
   const changed = now.answer && Object.keys(now.sources).some((f) => now.sources[f] !== now.answer.sources[f]);
+  if (now.entry?.submission) $("edited").hidden = !changed;
   $("undo").hidden = !changed;
   const change = now.entry && answers.get(now.entry.name).try;
   $("change").hidden = !change || changed;
@@ -226,9 +228,21 @@ function restart() {
   canvas.setAttribute("aria-label", "One square for each byte of the program. Nothing is checked yet.");
   draw();
 }
-text.addEventListener("input", () => { now.sources[$("file").value] = text.value; measure(); if (grid.cells || now.stop) restart(); });
+text.addEventListener("input", () => {
+  now.sources[$("file").value] = text.value;
+  measure();
+  if (grid.cells || now.stop || $("steps").childElementCount) restart();
+  $("verdict").textContent = "Source changed. Compile again to check it.";
+});
 $("file").addEventListener("change", (e) => open(e.target.value));
-$("undo").addEventListener("click", () => { now.sources = { ...now.answer.sources }; restart(); open(answers.get(now.entry.name).mark?.file ?? $("file").value); $("run").focus({ preventScroll: true }); });
+$("undo").addEventListener("click", () => {
+  now.sources = { ...now.answer.sources };
+  restart();
+  open(answers.get(now.entry.name).mark?.file ?? $("file").value);
+  $("run").click();
+  $("run").focus({ preventScroll: true });
+  (now.entry.submission ? $("submission") : $("run")).scrollIntoView({ block: "start" });
+});
 $("change").addEventListener("click", () => {
   const { mark, try: change } = answers.get(now.entry.name);
   const before = now.sources[mark.file], at = before.slice(0, before.indexOf(change.from)).split("\n").length - 1;
@@ -247,12 +261,33 @@ function loadFailed(problem, retry) {
     className: "button light", type: "button", textContent: "Try again", onclick: retry,
   }));
 }
-const radio = (entry) => document.querySelector(`#pick input[value="${CSS.escape(entry.name)}"]`);
+function selectExample(entry) {
+  for (const radio of $("pick").querySelectorAll("input")) radio.checked = radio.value === entry?.name;
+}
+const blockURL = block => "https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/" + block;
+const minerKey = key => el("code", {}, key.slice(0, 24), el("wbr"), key.slice(24));
+function identify(submission) {
+  const info = $("submission");
+  info.hidden = !submission;
+  info.replaceChildren();
+  if (!submission) return;
+  const { order, ours, address, block, hotkey, url, labOrder } = submission;
+  const title = order ? `Order ${order} · Outside miner` : labOrder ? "Lab order · Our miner" : "Our miner · Lab";
+  info.append(
+    el("p", {}, el("strong", {}, title), " · Testnet 763 · Promise block ",
+      el("a", {href:blockURL(block)}, number(block))),
+    el("p", {}, "Miner key ", minerKey(hotkey)),
+    el("p", {}, "Ethereum ", el("code", {}, address)),
+    el("p", {}, el("a", {href:url}, ours ? "Our file" : "Miner’s file"), " · SHA-256 matches both Lab reports. ",
+      el("a", {href:"#score-result"}, "Back to scores")),
+    el("strong", {id:"edited", hidden:true}, "You’re checking your edits to this submission.")
+  );
+}
 let selection = 0;
 async function choose(entry) {
   const request = ++selection;
   posterRequest++;
-  radio(entry).checked = true;
+  selectExample(entry);
   ready(false);
   restart();
   $("verdict").replaceChildren(el("p", {}, `Loading ${entry.title} …`));
@@ -260,8 +295,7 @@ async function choose(entry) {
   try { got = await load(entry); }
   catch (problem) {
     if (request !== selection) return false;
-    if (now.entry) radio(now.entry).checked = true;
-    else radio(entry).checked = false;
+    selectExample(now.entry);
     ready(!!now.entry);
     if (!now.entry) {
       $("go").disabled = false;
@@ -272,13 +306,14 @@ async function choose(entry) {
   }
   if (request !== selection) return false;
   Object.assign(now, { entry, answer: got.answer, sources: { ...got.answer.sources } });
+  identify(entry.submission);
   const { optimizer = {}, evmVersion, viaIR } = got.answer.settings ?? {};
   $("settings").textContent = [`solc ${got.answer.compiler}`, optimizer.enabled ? `optimizer on, ${optimizer.runs ?? 200} runs` : "optimizer off", viaIR && "via IR", evmVersion].filter(Boolean).join(", ");
   $("file").replaceChildren(...Object.keys(now.sources).map((f) => el("option", {}, f)));
   $("change").textContent = got.try?.say ?? "";
   grid.size = entry.size ?? 0;
   restart();
-  open(got.mark?.file ?? Object.keys(now.sources)[0]);
+  open(got.mark?.file ?? got.answer.contract.slice(0, got.answer.contract.lastIndexOf(":")));
   ready(true);
   return true;
 }
@@ -296,6 +331,7 @@ $("run").addEventListener("click", async () => {
   restart();
   const { entry, answer, sources } = { ...now, sources: { ...now.sources } };
   const stop = now.stop = new AbortController(), { signal } = stop, verdict = $("verdict");
+  verdict.textContent = "Checking against Ethereum …";
   const mb = (n) => (n / 1e6).toFixed(1);
   $("run").textContent = "Stop";
   $("run").classList.add("busy");
@@ -324,13 +360,21 @@ $("run").addEventListener("click", async () => {
     if (result.values.length) step(`Read from the chain: ${result.values.length === 1 ? "one value" : `${result.values.length} values`} that only the deployment knows.`);
     canvas.setAttribute("aria-label", `One square for each byte. ${number(result.agree)} of ${number(compared)} checked bytes agree. ${number(skipped)} left out.`);
     const same = Object.keys(sources).every((f) => sources[f] === answer.sources[f]);
-    if (result.exact) {
+    if (!compared) {
+      verdict.replaceChildren(el("p", { className: "says" }, "No bytes to compare."));
+    } else if (result.exact) {
+      const source = !same ? "Your edit" : entry.submission ? "The submitted file" : "Our example";
       $("agreed").hidden = false;
       verdict.replaceChildren(el("p", { className: "says" }, "Every compared byte agrees."),
-        el("p", {}, same ? "This source gives the very program that runs on Ethereum." : "Your changes did not touch the program. Comments and names of variables leave no trace in it."));
-    } else verdict.replaceChildren(...difference(result, built, sources, compared));
+        el("p", {}, `${source} matched all ${number(compared)} bytes we checked on Ethereum. We left out ${number(skipped)} of ${number(chain.length)} bytes.`));
+    } else verdict.replaceChildren(...difference(result, built, sources, compared, same));
   } catch (problem) {
-    if (signal.aborted) { if (now.stop === stop) $("steps").replaceChildren(el("li", {}, "Stopped.")); } else {
+    if (signal.aborted) {
+      if (now.stop === stop) {
+        $("steps").replaceChildren();
+        verdict.textContent = "Stopped. Compile again to check this source.";
+      }
+    } else {
       if (!(problem instanceof Problem)) console.error(problem);
       verdict.replaceChildren(el("p", { className: "says" }, problem instanceof Problem ? problem.message : "Something went wrong here. Please try again."), ...(problem.more ? [el("pre", { tabIndex: 0 }, problem.more)] : []));
     }
@@ -339,7 +383,7 @@ $("run").addEventListener("click", async () => {
   if (!now.stop) { $("run").textContent = "Compile and compare"; $("run").classList.remove("busy"); }
 });
 
-function difference({ first, ours, theirs, agree }, built, sources, compared) {
+function difference({ first, ours, theirs, agree }, built, sources, compared, same) {
   if (first === null) return [el("p", { className: "says" }, "Not the same program."), el("p", {}, "The values set at deployment do not fit together.")];
   const from = Math.max(0, first - 5), hex = (code) => Array.from({ length: 11 }, (_, i) => from + i).map((at) => {
     const byte = at < code.length ? code[at].toString(16).padStart(2, "0") : "--";
@@ -348,9 +392,9 @@ function difference({ first, ours, theirs, agree }, built, sources, compared) {
   const longer = ours.length - theirs.length, place = longer ? null : sourceOf(built, sources, first);
   return [
     el("p", { className: "says" }, `First difference: byte ${number(first)}.`),
-    el("dl", { className: "bytes" }, row("Chain", ""), row("Yours", "")),
+    el("dl", { className: "bytes" }, row("Chain", ""), row(same ? "File" : "Yours", "")),
     el("p", {}, `${number(agree)} of ${number(compared)} checked bytes agree at their place. `
-      + (longer ? `Your program is ${number(Math.abs(longer))} ${Math.abs(longer) === 1 ? "byte" : "bytes"} ${longer > 0 ? "longer" : "shorter"}, so what comes behind the change has moved.` : "Both programs have the same length.")),
+      + (longer ? `The compiled program is ${number(Math.abs(longer))} ${Math.abs(longer) === 1 ? "byte" : "bytes"} ${longer > 0 ? "longer" : "shorter"}, so what comes behind the change has moved.` : "Both programs have the same length.")),
     ...(place ? [el("p", {}, `That byte comes from ${place.file}, line ${place.line}:`), el("pre", { tabIndex: 0 }, place.text)] : []),
   ].map((part) => { if (part.className === "bytes") part.querySelectorAll("dd").forEach((dd, i) => dd.replaceChildren(...hex(i ? ours : theirs))); return part; });
 }
@@ -374,6 +418,36 @@ function pointAt(value) {
 function lookupError(message) {
   result.replaceChildren(el("h3", {}, "Score unknown"), el("p", {}, message));
 }
+
+// Keep the checked bytes in this tab. The click uses that file, even if the host later changes.
+async function offerCheck(submission, box) {
+  if (!submission) {
+    box.textContent = "We have no public copy of this submission to check here.";
+    return;
+  }
+  box.textContent = "Checking the miner’s file against both reports …";
+  let answer;
+  try { answer = await readSubmission(submission); }
+  catch {
+    box.textContent = "This submission is unavailable or doesn’t match the reports. Check scores again to retry.";
+    return;
+  }
+  if (!box.isConnected) return;
+  if (!answer) {
+    box.textContent = "The file for this submission is unavailable. We can only show its reported score.";
+    return;
+  }
+  const button = el("button", {id:"verify", type:"button", className:"button"}, "Verify this submission");
+  button.addEventListener("click", async () => {
+    const { address, digest:name, order } = submission;
+    answers.set(name, { answer });
+    if (!await choose({ address, name, submission, title:order ? "Order " + order : "our miner’s answer" })) return;
+    $("run").click();
+    $("run").focus({preventScroll:true});
+    $("submission").scrollIntoView();
+  });
+  box.replaceChildren(button, el("small", {}, "Compile this file in your browser and compare it with Ethereum."));
+}
 function renderScore(info, reports) {
   const { address, state, best, skipped, waiting, rows } = info;
   const titles = {solved:"Already solved", waiting:"Waiting for a verdict", partial:"A partial score stands", no_score:"No positive score on file"};
@@ -382,25 +456,34 @@ function renderScore(info, reports) {
     state === "partial" ? "Only an improvement can earn points." : "These files show no positive score for this address.";
   const prior = best ? `The best score is ${best.score} at promise block ${number(best.block)}. ` : "";
   const latest = reports.map(f => new Date(f.last_round).toISOString().slice(0,16).replace("T"," ")).join(" and ");
-  const note = state === "solved" ?
-    el("p", {}, "Looking for the source? ", el("a",{href:"#join"},"See how to read it"), " if the miner still hosts it.") :
-    el("p", {}, "Check the ", el("a",{href:"https://github.com/nobosslab/missing-source#mine"},"current board"), " or an order. This lookup cannot confirm eligibility.");
-  const parts = [el("h3", {}, titles[state]), el("p",{},el("code",{},address)), el("p", {}, prior + detail),
-    el("p", {}, `${number(rows.length)} submission${rows.length === 1 ? "" : "s"}. ${number(skipped)} skipped as already solved. ${number(waiting)} waiting.`), note];
+  const order = trace.orders.indexOf(address) + 1;
+  const submission = locate(info, trace);
+  if (submission?.ours) submission.labOrder = reports.every(f => Array.isArray(f.orders) && f.orders.some(o => o?.contract === address));
+  const title = order ? `Order ${order} · ` : submission?.labOrder ? "Lab order · " : "";
+  const parts = [el("h3", {}, title + titles[state]),
+    el("p",{},el("code",{},address)), el("p", {}, prior + detail)];
+  const offer = el("p", {className:"offer"});
+  if (state === "solved") {
+    const owner = Object.hasOwn(trace.labKeys, best.hotkey) ? "Our miner" : "Outside miner";
+    parts.push(el("p", {}, el("b", {}, owner), " · Testnet 763 key ", minerKey(best.hotkey)), offer);
+  }
+  parts.push(el("p", {}, `${number(rows.length)} submission${rows.length === 1 ? "" : "s"}. ${number(skipped)} skipped as already solved. ${number(waiting)} waiting.`));
+  if (state !== "solved") parts.push(el("p", {}, "Check the ", el("a",{href:"https://github.com/nobosslab/missing-source#mine"},"current board"), " or an order. This lookup cannot confirm eligibility."));
   if (rows.length) {
     const list = el("ol", {tabIndex:0});
     list.setAttribute("aria-label","Promise blocks and results");
     for (const r of rows) {
       const text = r.score === null ? (r.why === "not judged, solved before" ? "already solved" : r.why) :
         `score ${r.score}${r.exact ? ", exact" : ""}`;
-      const href = "https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/"+r.block;
-      list.append(el("li",{},el("a",{href},number(r.block)), " · ",text," · ",r.hotkey.slice(0,8)+"…"));
+      list.append(el("li",{},el("a",{href:blockURL(r.block)},number(r.block)), " · ",text," · ",r.hotkey.slice(0,8)+"…",
+        Object.hasOwn(trace.labKeys, r.hotkey) ? " (ours)" : ""));
     }
     parts.push(el("details", {}, el("summary", {}, "Promise blocks and scores"), list,
       ...(best ? [el("p", {}, "Best answer digest ",el("code",{},best.digest))] : [])));
   }
   parts.push(el("small", {}, `Both Lab reports agree for this address. Rounds at ${latest} UTC. Reports can lag.`));
   result.replaceChildren(...parts);
+  if (state === "solved") offerCheck(submission, offer);
 }
 
 async function lookup() {
@@ -430,6 +513,7 @@ async function lookup() {
 function lookupSample(address) {
   contractInput.value = address;
   lookup();
+  $("judges").scrollIntoView();
 }
 for (const [i,address] of trace.orders.entries()) {
   const button = el("button",{type:"button",data:{address},onclick:()=>lookupSample(address)},"Order "+(i+1));
@@ -438,12 +522,33 @@ for (const [i,address] of trace.orders.entries()) {
 }
 $("score-form").addEventListener("submit", e => { e.preventDefault(); lookup(); });
 $("sample-score").addEventListener("click", () => lookupSample(trace.orders[0]));
+const initialJudgeVisit = location.hash === "#judges";
+function forJudges() {
+  if (location.hash === "#judges") lookupSample(trace.orders[0]);
+}
+// An already active fragment does not fire hashchange on a second click.
+$("for-judges").addEventListener("click", forJudges);
+addEventListener("hashchange", forJudges);
+if (initialJudgeVisit) forJudges();
 contractInput.addEventListener("input", () => {
   revision++;
   result.textContent = "Check the address to see earlier submissions.";
   $("check-score").disabled = false;
   pointAt("");
 });
+
+function orderTable({byOrder, winners}) {
+  const head = ["Our order", "Scoring key", "Total", "Skipped"].map(t => el("th", {scope:"col"}, t));
+  const rows = trace.orders.map((address, i) => {
+    const key = winners.get(address), sent = byOrder.get(address);
+    const link = el("a", {href:"#score-result", onclick:() => lookupSample(address)}, "Order " + (i+1));
+    return el("tr", {}, el("th", {scope:"row"}, link),
+      el("td", {title:key ?? ""}, key ? key.slice(0,8)+"…" : "None"),
+      el("td", {}, sent), el("td", {}, sent - (key ? 1 : 0)));
+  });
+  return el("table", {ariaLabel:"Outside submissions on Lab’s six orders"},
+    el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows));
+}
 
 /** A deliberate click reads two timestamped reports. The compiler stays usable if either machine is down. */
 $("compare").addEventListener("click", async () => {
@@ -457,23 +562,30 @@ $("compare").addEventListener("click", async () => {
     const other = skipped - solvedBefore - offBoard;
     const when = reports.map((file) => new Date(file.last_round).toISOString().slice(0, 16).replace("T", " "));
     const title = conflicts ? `Disagreement in ${conflicts} records.` :
-      missing || !boards || !rows ? "Incomplete comparison." : "The two reports agree.";
-    let sample;
+      missing || !boards || !rows ? "Incomplete comparison." : "Both Lab reports agree.";
+    let sample, orders, chain;
     try {
       const t = recount(...reports, trace);
-      sample = el("p", {}, el("b", {}, `${t.keys} outside miner keys.`), ` Through block ` +
-        `${number(trace.throughBlock)}, we matched ${t.attempts} submissions in ${t.commitments} commitments to both reports. ` +
-        `${t.scoring} keys reached full scores on ${t.full} orders. ${t.skipped} submissions were skipped as already solved. `,
-        el("a", {href:"#status"}, "Try any of the six orders"), ". ",
-        el("small", {}, "This compares reports. In our separate chain check we retrieved lists for 58 of 59 submissions. ",
-          el("a", {href:"https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md"}, "Check the records")));
+      const split = t.scoring === 2 && t.scoresPerKey.every(n => n === 3) ?
+        "Two keys solved three orders each." : `${t.scoring} keys reached full scores on ${t.full} orders.`;
+      sample = el("p", {}, el("b", {}, `Excluding Lab’s six declared keys · through block ${number(trace.throughBlock)}`),
+        el("br"), `${t.keys} outside miner keys sent ${t.attempts} submissions in ${t.commitments} commitments. ` +
+        `${split} ${t.skipped} submissions were skipped as already solved. `,
+        el("a", {href:"#status"}, "Try any of the six orders"));
+      orders = orderTable(t);
+      chain = el("p", {}, el("b", {}, "Separate chain check · Dec 28, 2026"), el("br"),
+        "We confirmed 39 commitments and retrieved lists for 58 of 59 outside submissions. ",
+        el("a", {href:"https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md"}, "Check the records"));
     } catch {
       sample = el("p", {}, "Could not repeat the December 28 count. Check the two reports and the frozen list before relying on it.");
     }
-    status.replaceChildren(el("strong", {}, title), sample,
-      el("p", {}, `${boards} matching boards and ${rows} matching submissions. ${judged} were graded and ${exact} matched exactly, ${reference} of them by our own miner Ben.`),
-      ...(skipped ? [el("p", {}, `${solvedBefore + offBoard} were skipped: ${solvedBefore} because the contract was already solved, ${offBoard} because it was not on a board.${other ? " " + other + " more are waiting or were skipped for another reason." : ""}`)] : []),
+    const all = el("p", {}, el("b", {}, "Whole subnet, including Lab · latest reports"), el("br"),
+      `${boards} matching boards and ${rows} matching submissions. ${judged} graded, ${exact} exact, ${reference} of those by our miner Ben.`);
+    if (solvedBefore || offBoard) all.append(` ${solvedBefore + offBoard} skipped. ${solvedBefore} already solved, ${offBoard} off the board.`);
+    if (other) all.append(` ${other} more are waiting or were skipped for another reason.`);
+    status.replaceChildren(el("strong", {}, title), sample, ...(orders ? [orders] : []), all,
       ...(missing ? [el("p", {}, `${missing} records appear on only one machine. Try again after the next round.`)] : []),
+      ...(chain ? [chain] : []),
       el("small", {}, `Reported at ${when.join(" and ")} UTC. Submissions can repeat. They don’t count customers.`));
   } catch {
     status.textContent = "Could not compare both files. Open their links below or try again. You can still check a source here.";
@@ -492,6 +604,11 @@ $("go").addEventListener("click", async () => {
   if (!now.stop) $("run").click();
   $("run").focus({ preventScroll: true });
 });
-await choose(first);
+if (!selection) await choose(first);
+if (initialJudgeVisit && location.hash === "#judges" && revision === 1 && !now.entry?.submission) {
+  // The example buttons above the score card have only just acquired their height.
+  await document.fonts.ready;
+  $("judges").scrollIntoView({behavior:"instant"});
+}
 const asked = board.found.find((f) => `#${f.address}` === location.hash.toLowerCase());
 if (asked) await show(asked);

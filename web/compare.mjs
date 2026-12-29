@@ -111,7 +111,7 @@ export function recount(first, second, trace) {
     return new Map([...index(file,name).rows].filter(([,row]) => row.block <= trace.throughBlock && !ours.has(row.hotkey)));
   };
   const a = sample(first,"one"), b = sample(second,"two");
-  const groups = new Set(), keys = new Set(), scoring = new Set(), full = new Set();
+  const groups = new Set(), keys = new Set(), scoring = new Map(), winners = new Map();
   const byOrder = new Map(trace.orders.map(address => [address,0]));
   let attempts = 0, skipped = 0;
   for (const c of trace.commitments) {
@@ -125,7 +125,11 @@ export function recount(first, second, trace) {
       requireField((sub.outcome === "full" && row.score === 1 && row.exact) ||
         (sub.outcome === "skipped" && row.score === null && row.why === solved));
       byOrder.set(row.contract,byOrder.get(row.contract)+1);
-      if (row.exact && row.score === 1) { full.add(row.contract); scoring.add(row.hotkey); }
+      if (row.exact && row.score === 1) {
+        requireField(!winners.has(row.contract));
+        winners.set(row.contract, row.hotkey);
+        scoring.set(row.hotkey,(scoring.get(row.hotkey) || 0)+1);
+      }
       if (row.score === null && row.why === solved) skipped++;
       attempts++;
       a.delete(key);
@@ -133,5 +137,6 @@ export function recount(first, second, trace) {
     }
   }
   requireField(!a.size && !b.size);
-  return {keys:keys.size,commitments:groups.size,attempts,skipped,scoring:scoring.size,full:full.size,byOrder};
+  const scoresPerKey = [...scoring.values()].sort((x,y)=>y-x);
+  return {keys:keys.size,commitments:groups.size,attempts,skipped,scoring:scoring.size,full:winners.size,byOrder,winners,scoresPerKey};
 }

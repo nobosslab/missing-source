@@ -669,7 +669,7 @@ WORDS = "The miner’s words. Nobody has checked them."
 
 def status(view: View) -> str:
     if view.exact:
-        return "This source compiles to the program on the chain, byte for byte. It was compiled as you see it here, without its comments."
+        return "Every byte we compared matched. We exclude compiler metadata and source hashes and account for values set at deployment. We compiled the source shown here without its comments."
     return "This is not the program on the chain. It compiles to something else, so do not read it as the source of this contract."
 
 

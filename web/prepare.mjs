@@ -3,6 +3,8 @@
 //   web/faces/*.png  one picture per contract: its bytecode, one dot per byte. Asked from the chain once, then kept
 //   web/paper/*.png  toner specks and the dark edge of a photocopy
 //   ../dist          index.html with the numbers filled in, board.json, found/
+import { reviewed } from "./submission.mjs";
+import { keep } from "./keep.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync, crc32 } from "node:zlib";
@@ -104,3 +106,10 @@ if (!page.replace(/<[^>]+>/g, "").includes(line) || !json(join(web, "found/trueb
 writeFileSync(join(dist, "index.html"), page);
 writeFileSync(join(dist, "board.json"), JSON.stringify({ day: board.day, open, found }));
 console.log(`${open.length} open, ${found.length} found, board of ${board.day}, ${filmed ? "with" : "without"} the film`);
+
+// Keep only the reviewed, digest-matched public files. One download keeps the lookup private.
+const submissions = reviewed(json(join(web, "miners.json")));
+const { files, notices } = await keep(submissions, readFileSync(join(web, "../LICENSE"), "utf8"));
+writeFileSync(join(dist, "submissions.json"), JSON.stringify({ files, notices }));
+writeFileSync(join(dist, "submission-licences.txt"), notices);
+console.log(`${Object.keys(files).length} of ${submissions.length} public submissions kept`);

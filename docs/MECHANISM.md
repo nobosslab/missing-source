@@ -17,8 +17,9 @@ The board of a day stays open for two weeks. Besides, whoever needs a certain co
 
 Nobody picks the tasks of the board, not even the subnet's owner. No hidden answer decides a score: the chain is the
 answer key. But somebody can hold a source before its contract comes up, and be paid for it without new work. We can too. We keep ten exact
-sources unpublished ([why](../README.md)), and our miner's first pay, on December 23, 2026 (block 8,722,554), was for three contracts we had
-already solved in [our own trial](../README.md).
+sources unpublished ([why](../README.md)). On December 23, 2026, our miner promised three answers in block 8,722,554
+that we had already found in [our own trial](../README.md). The validator graded them in block 8,722,598.
+The [first testnet payout](https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247) came in block 8,723,247.
 
 A validator that starts late makes the boards it missed, back to the subnet's first day (December 23, 2026). It gets the
 same ones with one exception: the mirror does not say when a source came in, so a contract whose source appeared there
@@ -34,14 +35,15 @@ the next day, nothing new is judged until it is there, because an older board fi
 
 | the answer | score |
 |---|---|
-| compiles to the program on the chain, byte for byte | 1 |
+| every byte compared under the exact match rule below agrees | 1 |
 | the same, but functions of the original are hidden in inline assembly | falls with the share of assembly, to 0 |
 | another program, but some of its functions compile to the same code | up to 0.5, by how much of the original they cover |
 | names another compiler than the chain's code does, does not compile, or has an extra public function | 0 |
 
-**Exact.** The compiled code must equal the chain's code. Two things are left out because no source can fix them:
-the hashes of the source text that solc appends, and the values of immutables, which the constructor filled in and
-which are read from the chain. If a program has ten thousand instructions and all agree, nobody has to be trusted.
+**Exact.** Every byte of the compiled code that we compare must match the deployed program.
+We exclude compiler metadata and source hashes. We read immutable values set at deployment from the chain
+and check that the same value appears at each location the compiler marks for that variable.
+See [the comparison](../missing/compare.py).
 Assembly in such a source is fine as long as the original had it too. We see that it had not when solc's own table of
 functions stands in the chain's code, and the source does not name those functions but builds that table in assembly.
 

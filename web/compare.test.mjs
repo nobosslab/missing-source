@@ -113,6 +113,19 @@ test("recount checks every submitted address, digest, key and promise block acro
   const found=recount(a,b,trace);
   assert.deepEqual([found.keys,found.commitments,found.attempts,found.skipped,found.scoring,found.full],[14,39,59,53,2,6]);
   assert.deepEqual([...found.byOrder.values()],[14,12,9,9,10,5]);
+  assert.deepEqual(found.scoresPerKey,[3,3]);
+  assert.deepEqual(trace.orders.map(a=>found.winners.get(a).slice(0,8)),
+    ["5CZZNTRn","5EEwNd6V","5CZZNTRn","5EEwNd6V","5CZZNTRn","5EEwNd6V"]);
+  // One order cannot account for two full scores, even if both files agree.
+  const dupe = rows.find(v=>v.score===null);
+  const marked = trace.commitments.flatMap(c=>c.submissions).find(s=>s.digest===dupe.digest);
+  const saved = {...dupe};
+  Object.assign(dupe,{score:1,exact:true,share:line.share,points:line.points});
+  marked.outcome="full";
+  assert.throws(()=>recount(a,b,trace));
+  Object.assign(dupe,saved);
+  marked.outcome="skipped";
+  assert.deepEqual(recount(a,b,trace).scoresPerKey,[3,3]);
   const key = trace.commitments[0].submissions[0];
   key.outcome="skipped";
   assert.throws(()=>recount(a,b,trace));

@@ -420,10 +420,15 @@ def run(monkeypatch, capsys):
 def test_command(run, tmp_path):
     example = str(HERE.parent / "examples" / "fake-usdc.json")
     text = run(example)
-    assert "byte for byte" in text and "function transfer(address victim?, uint256 amount?)" in text and "\x1b" not in text and "20 comments are taken out" in text
+    match = "Every byte we compared matched."
+    limits = "We exclude compiler metadata and source hashes and account for values set at deployment."
+    assert match in text and limits in text
+    assert "function transfer(address victim?, uint256 amount?)" in text and "\x1b" not in text and "20 comments are taken out" in text
     assert "Nobody has checked" not in text and "Nobody has checked" in run(example, "--words")
     page = tmp_path / "page.html"
-    assert "byte for byte" in run(example, "--html", str(page)) and page.read_text().startswith("<!doctype html>")
+    assert match in run(example, "--html", str(page))
+    html = page.read_text()
+    assert html.startswith("<!doctype html>") and match in html and limits in html
 
 
 @pytest.mark.parametrize("content", ["[]", "{", '{"address": "0x12"}', "[" * 100_000, json.dumps(lie("contract A {") | {"address": "0xc186e6f0163e21be057e95aa135edd52508d14d3"})])

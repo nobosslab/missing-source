@@ -1,8 +1,10 @@
 # Missing Source
 
-**A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator compiles their answers and compares the resulting bytes with the deployed program. A match can reproduce the code without recovering the author's original names or comments.
+**A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator skips contracts already solved or off the board. It compiles the answers it grades and compares the code with the deployed program under [these rules](docs/MECHANISM.md#how-one-answer-is-scored). A match can reproduce the code without recovering the author's original names or comments.
 
-**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved all six of our [bounty orders](#bounty). The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved three [bounty orders](#bounty) each. The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+
+**[Check the first bounty order](https://nobosslab.com/missing-source/#judges).** Both Lab reports give the same miner a score of 1 at promise block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
 
 Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](docs/MINERS.md#from-test-coins-to-submissions). [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
 
@@ -151,7 +153,7 @@ people use today, so they are public and first come is first paid, but an answer
 Our December 23 trial covered 17 contracts from the December 22 board. We recorded the seed (`2026`) and three size bands but not enough detail to repeat the draw. We report 16 matches. You can repeat six of the checks below.
 A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this repository got the address and the hint to look for published relatives, nothing else.
 
-| | contracts | byte for byte | instructions | time each |
+| | contracts | [exact matches](docs/MECHANISM.md#how-one-answer-is-scored) | instructions | time each |
 |---|---|---|---|---|
 | small | 5 | 5 | 264 to 2,188 | 1 to 10 minutes |
 | middle | 6 | 6 | 2,816 to 7,055 | 7 to 29 minutes |
@@ -176,7 +178,7 @@ Ethereum ──► board: the open contracts of the day, the same for every vali
    miner ──► writes source, checks it with the same compiler
                 │  1. digest on Bittensor      2. files over https, once that block is final
                 ▼
- validator ──► compiles, compares; if not exact, looks which functions compile to the same code
+ validator ──► skips solved or unlisted work, then compares code and scores eligible answers
                 │
                 ▼
    weights ──► paid for the improvement over the best answer so far; what nobody earned is burned
@@ -217,7 +219,7 @@ That first order already has a score of one. No new submission can improve it. T
 | `no_score` | We found no positive score. Confirm that there is a current board listing or order. |
 | `unknown` | The two reports could not be checked together. Try again. |
 
-The browser and command both fetch two whole reports from GitHub Pages. The address stays on your device. They reject a report more than three hours old, a clock more than five minutes ahead and disagreements about the address. Even fresh reports can lag. A check cannot reserve a task. With `--published DIR` the command reads `DIR/verdicts/one.json` and `DIR/verdicts/two.json` locally. For the separate bounty, [its published terms](https://elgora.ai/bounties/19) govern which submissions count.
+To check scores, the browser and command fetch both full reports from GitHub Pages. During this lookup the address stays on your device. If you choose **Verify this submission**, the browser checks the file’s SHA-256 against both reports, asks an Ethereum node for the code at that address and compiles the file locally. They reject a report more than three hours old, a clock more than five minutes ahead and disagreements about the address. Even fresh reports can lag. A check cannot reserve a task. With `--published DIR` the command reads `DIR/verdicts/one.json` and `DIR/verdicts/two.json` locally. For the separate bounty, [its published terms](https://elgora.ai/bounties/19) govern which submissions count.
 
 **Try a current listing, still without a wallet.**
 
@@ -242,6 +244,8 @@ bytes as compared. The command now excludes them from both.
 uv run python script/open_subnet.py wallets   # makes keys in ./wallets and shows the addresses
 uv run missing doctor --wallet miner1 --wallet-path wallets
 ```
+
+**On a fresh wallet, expect `NO` for the seat and possibly for coins.** The command exits 1 even if it found the price. Read the estimate and the next step. If the price is unknown, try again before registering.
 
 The doctor checks your keys, coins, seat and most recent promise. With an answer file on testnet 763 it checks prior scores too. Add `--url` and `--checkout ../answers` to check the upload before submitting.
 
