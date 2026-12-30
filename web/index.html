@@ -24,37 +24,17 @@
 <meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=race29">
-<script type="module" src="app.js?v=race29"></script>
+<link rel="stylesheet" href="style.css?v=cases30">
+<script type="module" src="app.js?v=cases30"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 
 <header class="top">
   <p class="name">Missing Source</p>
-  <p class="line">Bittensor testnet 763. Miners recover missing code. Your browser checks it.</p>
+  <p class="line">A Bittensor subnet. Miners write back the source of contracts that never published it. A compiler proves it.</p>
   <nav aria-label="Links"><a href="#judges" id="for-judges">For judges</a><a href="https://github.com/nobosslab/missing-source#missing-source">GitHub</a><a href="{{film}}">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
-  <div class="reports" id="reports">
-    <dl class="evidence" aria-label="Testnet 763 through block 8,761,395">
-      <div><dt>Outside Lab’s six keys</dt><dd><b>14 keys</b> sent 59 answers</dd></div>
-      <div><dt>Bounty orders</dt><dd><b>6/6</b> solved by two of those keys</dd></div>
-      <div><dt>Already solved</dt><dd><b>53/59</b> answers skipped</dd></div>
-    </dl>
-    <p class="proof">Dec 28, 2026. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Two keys solved three orders each. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
-    <button id="compare" type="button" aria-controls="agreement">Recount the keys and compare both reports</button>
-    <a href="#status">Check an address</a>
-    <a href="#replay">Replay the 53 skips</a>
-    <a href="https://nobosslab.github.io/missing-source-answers/live.html">Live board</a>
-    <div id="agreement" role="status"></div>
-    <details>
-      <summary>What does this check?</summary>
-      <p>We exclude our <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">six declared keys</a> from the outside count. The button recounts all other submissions through testnet block 8,761,395 in both public reports, then compares every current grade. It also checks for submissions since Dec 28 at 20:30 UTC, just after the lookup opened. A daily grade here requires both reports to list a board and neither to show an order at or before that promise. Our <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">validator</a> sets weights. A <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second Lab machine</a> repeats the work. Both can be wrong.</p>
-      <p>We separately matched all 39 commitments on the chain and retrieved lists covering 58 of 59 answers. One host did not resolve. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md">Repeat the check</a>. A full score does not guarantee a prize. All ten places were taken on December 28.</p>
-      <p>Of the 16 wallets that received our <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md#from-test-coins-to-submissions">test coin grants</a>, 14 held seats. Keys linked to 12 of those wallets sent 54 of the 59 answers. Test coins have no cash value.</p>
-      <p>Across the whole subnet, including Lab, our machines graded 18 of 76 submissions. They found <b>16/18 exact</b>. Four solutions predated the request and eleven others were our orders. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">One fresh board solve</a> came from our miner. In a separate <a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a> we matched 16/17. Six builds are public. <a href="#pilot">Pilot costs</a>.</p>
-      <p><span class="wider">Registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
-    </details>
-  </div>
+  <p class="state">Live on testnet 763 since December&nbsp;23, 2026. Both of our machines found <b>16 of 18</b> graded answers exact. Two outside keys wrote six of them, all to our own orders. No paying customers yet. <a href="#ran">What ran</a></p>
 </header>
 
 <main id="main">
@@ -84,6 +64,38 @@
     </div>
   </div>
   <button class="tabs" type="button" data-address="0xc186e6F0163e21Be057E95aA135eDD52508D14d3" data-seed="3"></button>
+</section>
+
+<section class="wall cases" id="cases" aria-labelledby="h-cases">
+  <h2 id="h-cases">Three more, opened</h2>
+  <p class="lead">Nobody had published the source of these contracts. We wrote it back from the bytes on the chain. This is what was inside.</p>
+  <div class="case-list">
+    <article class="sheet case">
+      <i class="tape"></i>
+      <h3>2.35 BNB that nobody can take out</h3>
+      <p>2,349 wallets sent about 568 ETH through this payment helper. It takes no fee and has no owner. It also has a trap: coins sent to it without calling a function stay forever. In its copy on BNB Chain <a href="https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F">2.35&nbsp;BNB are stuck</a>.</p>
+      <pre tabindex="0" aria-label="The line from the recovered source"><code>receive() external payable {}</code></pre>
+      <p class="case-do"><button class="button" type="button" data-check="payment-helper.json" disabled>Check it</button><button class="plain" type="button" data-read="payment-helper.json" disabled>Read the source</button></p>
+    </article>
+    <article class="sheet case">
+      <i class="tape"></i>
+      <h3>A trading bot that never trades</h3>
+      <p>Somebody <a href="https://forum.openzeppelin.com/t/39326">asked in public</a> whether this bot from a video was a scam. A helper asked for the source. It never came. Here it is: the start button sends all the ETH to a hidden address.</p>
+      <pre tabindex="0" aria-label="The line from the recovered source"><code>payable(receiver)<wbr>.transfer(address(this).balance);</code></pre>
+      <p class="case-do"><button class="button" type="button" data-check="trading-bot.json" disabled>Check it</button><button class="plain" type="button" data-read="trading-bot.json" disabled>Read the source</button></p>
+    </article>
+    <article class="sheet case">
+      <i class="tape"></i>
+      <h3>27 WETH, gone in one transaction</h3>
+      <p>On July 3, 2024 somebody emptied this program. The function that pays never asks who is calling. Another function in the same program does. <a href="https://nobosslab.github.io/missing-source-answers/case-452e253e.html">The whole case</a>.</p>
+      <pre tabindex="0" aria-label="The line from the recovered source"><code>IERC20(tokenIn)<wbr>.transfer(msg.sender, uint256(amount0Delta));</code></pre>
+      <p class="case-do"><button class="button" type="button" data-check="flash-position.json" disabled>Check it</button><button class="plain" type="button" data-read="flash-position.json" disabled>Read the source</button></p>
+    </article>
+  </div>
+  <div class="case-note">
+    <p><b>Who needs this?</b> People who must be sure what a contract does: auditors, wallet security teams, whoever investigates a loss. A free decompiler gives them a good guess in a minute. It does not promise the same program. Here the compiler either gives the same bytes or it does not.</p>
+    <p>Our own miner wrote these three back. The first came from the daily board. We ordered the other two. The bot is a widely copied trap, so our miner knew parts of its text. The count of wallets and ETH runs from April&nbsp;29 to December&nbsp;29, 2026.</p>
+  </div>
 </section>
 
 <!-- film: left out by prepare.mjs when the film is not there -->
@@ -123,6 +135,31 @@
         <p class="why" id="why"></p>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="wall ran" id="ran" aria-labelledby="h-ran">
+  <h2 id="h-ran">What ran on testnet 763</h2>
+  <div class="reports" id="reports">
+    <dl class="evidence" aria-label="Testnet 763 through block 8,761,395">
+      <div><dt>Outside Lab’s six keys</dt><dd><b>14 keys</b> sent 59 answers</dd></div>
+      <div><dt>Bounty orders</dt><dd><b>6/6</b> solved by two of those keys</dd></div>
+      <div><dt>Already solved</dt><dd><b>53/59</b> answers skipped</dd></div>
+    </dl>
+    <p class="proof">Dec 28, 2026. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Two keys solved three orders each. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
+    <button id="compare" type="button" aria-controls="agreement">Recount the keys and compare both reports</button>
+    <a href="#status">Check an address</a>
+    <a href="#replay">Replay the 53 skips</a>
+    <a href="https://nobosslab.github.io/missing-source-answers/live.html">Live board</a>
+    <div id="agreement" role="status"></div>
+    <details>
+      <summary>What does this check?</summary>
+      <p>We exclude our <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">six declared keys</a> from the outside count. The button recounts all other submissions through testnet block 8,761,395 in both public reports, then compares every current grade. It also checks for submissions since Dec 28 at 20:30 UTC, just after the lookup opened. A daily grade here requires both reports to list a board and neither to show an order at or before that promise. Our <a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">validator</a> sets weights. A <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">second Lab machine</a> repeats the work. Both can be wrong.</p>
+      <p>We separately matched all 39 commitments on the chain and retrieved lists covering 58 of 59 answers. One host did not resolve. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md">Repeat the check</a>. A full score does not guarantee a prize. All ten places were taken on December 28.</p>
+      <p>Of the 16 wallets that received our <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MINERS.md#from-test-coins-to-submissions">test coin grants</a>, 14 held seats. Keys linked to 12 of those wallets sent 54 of the 59 answers. Test coins have no cash value.</p>
+      <p>Across the whole subnet, including Lab, our machines graded 18 of 76 submissions. They found <b>16/18 exact</b>. Four solutions predated the request and eleven others were our orders. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-solved">One fresh board solve</a> came from our miner. In a separate <a href="https://github.com/nobosslab/missing-source#what-the-reference-miner-can-do">Lab benchmark</a> we matched 16/17. Six builds are public. <a href="#pilot">Pilot costs</a>.</p>
+      <p><span class="wider">Registered in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8721850">8,721,850</a>, first pay for a miner in block <a href="https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/8723247">8,723,247</a>.</span></p>
+    </details>
   </div>
 </section>
 

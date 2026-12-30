@@ -1,5 +1,5 @@
 // Tests the built page with the real network and takes pictures of it: node web/look.mjs FOLDER
-// PLAYWRIGHT is the path of playwright's index.mjs when it is not installed here, CHROMIUM the path of a browser. ONLY=pictures skips the checks.
+// PLAYWRIGHT is the path of playwright's index.mjs when it is not installed here, CHROMIUM the path of a browser. ONLY=pictures skips the checks. VIEW=desktop or VIEW=phone tests one of the two sizes.
 import { reviewed } from "./submission.mjs";
 import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -26,7 +26,7 @@ const entries = reviewed(JSON.parse(readFileSync(join(import.meta.dirname, "mine
 const kept = JSON.parse(readFileSync(join(dist, "submissions.json")));
 want(entries.every(e => Object.hasOwn(kept.files, e.digest)), "release has all 16 reviewed submissions");
 
-for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 900 } }], ["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 900 } }], ["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]].filter(([kind]) => !process.env.VIEW || process.env.VIEW === kind)) {
   const context = await browser.newContext(options), page = await context.newPage(), hosts = new Set();
   page.setDefaultTimeout(180000); // the machine may be busy
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -49,6 +49,16 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   await picture("1-first");
   await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
   await wide("at first");
+  const caseButtons = page.locator("[data-check], [data-read]");
+  want(await caseButtons.count() === board.cases.length * 2 && (await caseButtons.evaluateAll((all) => all.every((b) => !b.disabled))), `${kind}: two live buttons for each of the ${board.cases.length} cases`);
+  await page.locator("#cases").scrollIntoViewIfNeeded();
+  await picture("cases", page.locator("#cases"));
+  for (const entry of board.cases) {
+    await page.locator(`[data-read="${entry.name}"]`).click();
+    await page.locator("#opened-title").filter({ hasText: entry.title }).waitFor();
+    want(await page.locator("#opened").evaluate((d) => d.open) && await page.locator("#opened mark").count() === 1, `${kind}: ${entry.title}: the source opens with its line marked`);
+    await page.keyboard.press("Escape");
+  }
   await page.locator("#compare").click();
   await page.locator("#compare:enabled").waitFor();
   const report = await page.locator("#agreement").innerText();
@@ -90,10 +100,19 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
     await page.locator("#verdict .says").waitFor({ timeout: 180000 });
     return page.locator("#verdict .says").textContent();
   };
-  if (process.env.ONLY !== "pictures") for (const entry of kind === "desktop" ? board.found : board.found.slice(0, 1)) {
-    await page.getByRole("radio", { name: entry.title }).check({ force: true });
-    await page.locator("#settings").filter({ hasText: entry.solc }).waitFor();
-    const began = Date.now(), says = await run();
+  if (process.env.ONLY !== "pictures") for (const entry of [...(kind === "desktop" ? board.found : board.found.slice(0, 1)), ...board.cases]) {
+    const began = Date.now(), radio = page.getByRole("radio", { name: entry.title });
+    let says;
+    if (board.cases.includes(entry)) { // its own button chooses it and starts the check
+      await page.locator(`[data-check="${entry.name}"]`).click();
+      await page.locator(`#pick input[value="${entry.name}"]:checked`).waitFor({ state: "attached" });
+      await page.locator("#run.busy, #agreed:visible").first().waitFor();
+      await page.locator("#run:not(.busy)").waitFor();
+      says = await page.locator("#verdict .says").textContent();
+      await page.waitForTimeout(900); // the page glides there
+      want(await page.locator("#cells").evaluate((c) => { const r = c.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), `${kind}: ${entry.title}: the squares are in sight`);
+    } else { await radio.check({ force: true }); await page.locator("#settings").filter({ hasText: entry.solc }).waitFor(); says = await run(); }
+    want(await radio.isChecked() && (await page.locator("#settings").innerText()).includes(entry.solc), `${kind}: ${entry.title} is the one compiled`);
     want(says === "Every compared byte agrees.", `${kind}: ${entry.title}: ${says} (${((Date.now() - began) / 1000).toFixed(1)} s)`);
     if (entry.name === "truebit.json") await page.locator("#check").screenshot({ path: join(shots, `${kind}-3-check-agrees.png`) });
     await page.locator("#change").click();

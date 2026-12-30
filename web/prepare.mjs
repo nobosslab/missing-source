@@ -28,13 +28,15 @@ const board = json(kept);
 
 // The found ones
 const found = readdirSync(join(web, "found")).filter((f) => f.endsWith(".json")).map((name) => {
-  const { address: a, at, title, what, know, mark, answer, try: change } = json(join(web, "found", name));
+  const { address: a, at, title, what, know, mark, answer, try: change, case: place } = json(join(web, "found", name));
   if (address(a) !== address(answer.address)) throw new Error(`${name}: two different addresses`);
   if (mark && answer.sources[mark.file]?.split(mark.text).length !== 2) throw new Error(`${name}: the marked text must be in the source once`);
   if (change && answer.sources[mark.file].split(change.from).length !== 2) throw new Error(`${name}: the text to change must be in the source once`);
   const known = [...board.tasks, ...board.examples].find((t) => t.address === address(a)) ?? {};
-  return { users: 0, solc: answer.compiler, ...known, name, address: address(a), at: address(at ?? known.at ?? a), title, what, know };
+  return { users: 0, solc: answer.compiler, ...known, name, address: address(a), at: address(at ?? known.at ?? a), title, what, know, place };
 }).sort((a, b) => (b.worth ?? 0) - (a.worth ?? 0));
+// Cases stand in their own section, in this order. They were never on the sample board.
+const cases = found.filter((f) => f.place).sort((a, b) => a.place - b.place), examples = found.filter((f) => !f.place);
 const open = board.tasks.filter((t) => !found.some((f) => f.address === t.address)).sort((a, b) => b.worth - a.worth);
 
 // Pictures
@@ -63,7 +65,7 @@ async function code(addresses) {
 }
 const WIDTH = 157; // 157 x 157 dots hold the largest contract Ethereum allows, 24,576 bytes
 mkdirSync(join(web, "faces"), { recursive: true });
-const faceless = [...found, ...open].map((t) => t.address).filter((a) => !existsSync(join(web, "faces", `${a}.png`)));
+const faceless = [...examples, ...open].map((t) => t.address).filter((a) => !existsSync(join(web, "faces", `${a}.png`)));
 for (let i = 0; i < faceless.length; i += 10) {
   for (const [a, bytes] of await code(faceless.slice(i, i + 10))) {
     if (!bytes.length) { console.warn(`no code at ${a}`); continue; }
@@ -103,9 +105,11 @@ const words = { film: filmed ? "#film" : "https://github.com/nobosslab/missing-s
 const page = readFileSync(join(web, "index.html"), "utf8").replace(filmed ? /<!-- \/?film.*?-->\n/g : /<!-- film.*?<!-- \/film -->\n\n/gs, "").replace(/\{\{(\w+)\}\}/g, (_, word) => { if (!(word in words)) throw new Error(`no value for ${word}`); return words[word]; });
 const line = "+ reserve.mul(amount).mul(totalSupply).mul(200)";
 if (!page.replace(/<[^>]+>/g, "").includes(line) || !json(join(web, "found/truebit.json")).answer.sources["Purchase.sol"].includes(line)) throw new Error("the first screen does not show the recovered line");
+const shown = page.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+for (const { name } of cases) if (!shown.includes(json(join(web, "found", name)).mark.text)) throw new Error(`the page does not show the line of ${name}`);
 writeFileSync(join(dist, "index.html"), page);
-writeFileSync(join(dist, "board.json"), JSON.stringify({ day: board.day, open, found }));
-console.log(`${open.length} open, ${found.length} found, board of ${board.day}, ${filmed ? "with" : "without"} the film`);
+writeFileSync(join(dist, "board.json"), JSON.stringify({ day: board.day, open, found: examples, cases }));
+console.log(`${open.length} open, ${examples.length} found, ${cases.length} cases, board of ${board.day}, ${filmed ? "with" : "without"} the film`);
 
 // Keep only the reviewed, digest-matched public files. One download keeps the lookup private.
 const submissions = reviewed(json(join(web, "miners.json")));

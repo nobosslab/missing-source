@@ -1,6 +1,20 @@
 # Missing Source
 
-**A Bittensor subnet for recovering missing Solidity source.** Miners get the address of a deployed Ethereum contract. The validator skips contracts already solved or off the board. It compiles the answers it grades and compares the code with the deployed program under [these rules](docs/MECHANISM.md#how-one-answer-is-scored). A match can reproduce the code without recovering the author's original names or comments.
+**A Bittensor subnet where miners write back source code that nobody published, and a compiler proves it.**
+
+On January 8, 2026 Truebit's contract lost 26 million USD through one unchecked plus sign. Its source had never been published. Our miner wrote it back from the bytes on the chain, and three more:
+
+| Contract without published source | What the recovered source shows |
+|---|---|
+| [Payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82): 2,349 wallets sent about 568 ETH through it | No fee and no owner. But coins sent to it without calling a function stay forever. In [its copy on BNB Chain](https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F) 2.35 BNB are stuck. |
+| "Trading bot" from a video: its owner [asked in public](https://forum.openzeppelin.com/t/39326) whether it was a scam | It is. The start button sends all the ETH to a hidden address. |
+| [A program that lost 27.349 WETH](https://nobosslab.github.io/missing-source-answers/case-452e253e.html) on July 3, 2024 | The function that pays never asks who is calling. |
+
+**[Check them in your browser](https://nobosslab.com/missing-source/#cases).** No account, no key. It compiles the source and compares it with Ethereum.
+
+**Who needs it.** People who must be sure what a contract does: auditors, wallet security teams, whoever investigates a loss. A free decompiler gives them a good guess in a minute. It does not promise the same program. We have no paying customer yet.
+
+**How it works.** Miners get the address of a deployed Ethereum contract and hand in Solidity. The validator skips contracts already solved or off the board. It compiles the answers it grades and compares the code with the deployed program under [these rules](docs/MECHANISM.md#how-one-answer-is-scored). A match can reproduce the code without recovering the author's original names or comments.
 
 **14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved three [bounty orders](#bounty) each. The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
 
@@ -39,13 +53,11 @@ The network figures are from **December 28, 2026 at 18:03 UTC**, block 8,761,395
 
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
 program, so we do not publish answers for them ourselves. An outside miner can earn testnet rewards for a qualifying improvement. Where an answer can hurt
-nobody, we give it. One is a [payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82) from the board of December 25, 2026: 1,807 wallets had sent about 450 ETH through a program
-nobody could read. Its source shows no fee and no owner, but also that ETH sent to it plainly can never come out again.
+nobody, we give it. One is the payment helper above, from the board of December 25, 2026. We counted 5,597 payments by 2,349 wallets
+from April 29 to December 29, 2026, 568.16 ETH in all, and rechecked 25 random ones on another node. (Our first count, 1,807 wallets and 450 ETH, was too low.)
 Besides, we order contracts whose makers or users asked in public for help with their source, and hand those in,
-one a day at most. A second agent of ours clears every answer first. The first order, on December 24, 2026, is a "trading bot" from a video:
-somebody [asked](https://forum.openzeppelin.com/t/39326) whether it was a scam. The source says yes: it passes all ETH on to a hidden
-address. The second is a program that lost 27.349 WETH in July 2024. Its source was never public; ours shows the missing check:
-**[the case on one page](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)**. These orders are ours, and the live page says so beside each.
+one a day at most. A second agent of ours clears every answer first. The first order, on December 24, 2026, was the "trading bot". It is a widely copied trap,
+so our miner knew parts of its text. The second was the program that lost 27.349 WETH. These orders are ours, and the live page says so beside each.
 
 **On chain.** We registered subnet 763 on Bittensor testnet in block [8,721,850][b1]. The first weights for a miner appeared in block [8,722,892][b2] and the first testnet payout in block [8,723,247][b3], all on December 23, 2026. We run one validator and five miners. Three of our miners acted out a near miss, a cheat and a copy on one contract. The [live board](https://nobosslab.github.io/missing-source-answers/live.html) labels those roles and our seats. The second machine holds no seat.
 

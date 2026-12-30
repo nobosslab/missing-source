@@ -2,12 +2,21 @@
 
 Everything marked *estimate* is ours. Prices are from December 24, 2026: 1 TAO = 169 USD, 1 ETH = 1,568 USD.
 
-**Problem.** Money sits in contracts nobody can read. On December 22, 2026 we sampled 300 Ethereum blocks over 14 days. We found 60 programs used by at
+**In one line.** AI can guess what a hidden contract does. Here miners write its source back and a compiler proves it.
+
+**Problem.** Money sits in contracts that never published their source. A payment helper on Ethereum is one: from April 29 to December 29, 2026,
+2,349 wallets sent about 568 ETH through it. Our miner's source shows no fee and no owner, and a trap: coins sent to it without calling a function
+stay forever. In its copy on BNB Chain [2.35 BNB are stuck](https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F). [Check it in your browser](https://nobosslab.com/missing-source/#cases).
+
+It is not alone. On December 22, 2026 we sampled 300 Ethereum blocks over 14 days. We found 60 programs used by at
 least three wallets, without source on Sourcify or Etherscan's mirror. Attackers read them anyway: at least 36.7 million USD went in
 [four attacks](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) in half a
 year (Chainalysis, June 2026), 26.2 million of it from Truebit, through one plus sign.
 
 **Product.** Give us an address, get back Solidity that compiles to the same program, with a proof that anybody can repeat in a browser.
+
+**Who it is for.** People who must be sure what a contract does before others trust it, or after it lost money: auditors, wallet security teams, incident
+teams. They are our target, not yet our customers. A decompiler gives them a good guess, and "a good guess" is where a hidden trap survives.
 
 **Who supplied the answers?** On Bittensor testnet 763 through block 8,761,395, 14 miner keys outside Lab submitted 59 answers. They all worked on our six orders for [Elgora 19](https://elgora.ai/bounties/19). Two keys solved three each within 75 minutes. The validator skipped 53 submissions once a full score stood. We matched 39 commitments on chain and could repeat the list check for 58 of 59 answers. [Check the records](MINERS.md) and [read a miner’s report](MINERS.md#what-one-miner-told-us). A miner can hold several keys. We put 25 USDC in escrow on December 25. On December 28 all ten places were taken and the prize remained in escrow. We have no paid customer order to report.
 
@@ -71,9 +80,12 @@ We will count requests, accepted jobs, on-time deliveries, customer confirmation
 
 ## The first user
 
-**Our first customer test is an Ethereum operator who wants to reproduce a public release.** They can supply a public source tree. We agree on an address and deadline, package the exact inputs and let the operator check the result locally. They can see which bytes match and which are excluded before paying. Their confirmation and payment would be evidence for this service. A paid subnet order remains a separate test.
+**Somebody who reviews contracts and meets one without source.** They already use a decompiler and stop trusting it when their name goes under the
+report. We show them a contract from their own field, solved, and ask for the next address. Two of our orders came from public cases: an owner
+who [asked whether a "trading bot" was a scam](https://forum.openzeppelin.com/t/39326), and [a loss of 27.349 WETH](https://nobosslab.github.io/missing-source-answers/case-452e253e.html)
+whose cause was known and whose source was not. We have no sale to report from either.
 
-An investigator writing a public incident report is another possible user. We [tried one such report](https://nobosslab.github.io/missing-source-answers/case-452e253e.html) on our own order. We have no sale to report from that work.
+**A smaller test runs beside it,** for an operator who wants to reproduce a public release. They can supply a public source tree. We agree on an address and deadline, package the exact inputs and let the operator check the result locally. They can see which bytes match and which are excluded before paying. Their confirmation and payment would be evidence for this service. A paid subnet order remains a separate test.
 
 ## What a mainnet subnet costs
 

@@ -49,7 +49,7 @@ button { cursor: pointer; }
   .reports { font-size: 14px; gap: 7px 12px; }
   .reports button { width: 100%; }
 }
-.top .proof { flex-basis: 100%; font-size: 15px; line-height: 1.4; }
+.reports .proof { flex-basis: 100%; font-size: 15px; line-height: 1.4; }
 .evidence { flex-basis: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid; }
 .evidence div { display: flex; align-content: start; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 6px 12px; }
 .evidence div + div { border-left: 1px solid; }
@@ -62,6 +62,23 @@ button { cursor: pointer; }
   .evidence div + div { border: 0; }
   .evidence b { font-size: 16px; }
 }
+
+.top .state { grid-column: 1 / -1; font-size: 15px; line-height: 1.45; border-top: 1px solid; padding-top: 10px; }
+/* what ran */
+.ran .reports { max-width: 1440px; margin: 30px auto 0; font-size: 16px; }
+/* the cases */
+.cases > .lead { max-width: 1440px; margin: 22px auto 0; }
+.cases > .lead { text-wrap: balance; }
+.case-list { max-width: 1440px; margin: 52px auto 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px clamp(20px, 2.4vw, 36px); }
+.case { display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: 16px; padding: 30px clamp(18px, 2vw, 30px) 26px; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .4)); }
+.case .tape { left: 50%; top: -14px; margin-left: -52px; rotate: -2deg; }
+.case h3 { font-size: clamp(26px, 2.5vw, 38px); }
+.case pre { align-self: end; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 5px solid var(--red); padding: 6px 0 6px 12px; }
+.case-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.case-do .button { padding: 10px 18px; font-size: 17px; }
+.case-do .plain:disabled { color: #4a4a4a; }
+.case-note { max-width: 1440px; margin: 44px auto 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px clamp(28px, 5vw, 80px); }
+@media (max-width: 960px) { .case-list, .case-note { grid-template-columns: minmax(0, 1fr); } .case { grid-template-rows: none; grid-row: auto; } }
 
 /* the first sheet */
 .sheet { position: relative; background: url(paper/specks.png) 0 0 / 512px, var(--paper); }
@@ -265,7 +282,7 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
 @media (max-width: 560px) {
   body { font-size: 16px; }
   .top { padding-block: 14px; column-gap: 10px; } .top nav { gap: 9px; font-size: 14px; } .top .name { font-size: 19px; } .top .line { font-size: 15px; }
-  .top .proof { font-size: 13.5px; line-height: 1.35; }
+  .reports .proof { font-size: 13.5px; line-height: 1.35; }
   .first .tape { width: 64px; height: 22px; } .first .tape.a { left: -22px; top: 8px; } .first .tape.b { right: -22px; top: 6px; }
   .wider { display: none; } .go { flex-direction: column; align-items: stretch; gap: 10px; } .go .button { font-size: 19px; } .go span { font-size: 15px; } .first-body { row-gap: 16px; }
   .film.wall { padding-inline: 0; } .film h2, .film .since { padding-inline: var(--side); } .screen { padding: 8px 0; } .screen .tape { display: none; }

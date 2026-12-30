@@ -690,18 +690,26 @@ $("compare").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 
-const answer = await fetch("board.json", { signal: AbortSignal.timeout(20000) }).catch(() => null);
+const answer = await fetch("board.json?v=cases30", { signal: AbortSignal.timeout(20000) }).catch(() => null);
 if (!answer?.ok) { $("go").textContent = "Not loaded"; $("go-note").textContent = "The page did not load completely. Please load it again."; throw new Error("board.json did not load"); }
 const board = await answer.json();
-$("pick").append(...board.found.map((entry) => el("label", {}, el("input", { type: "radio", name: "pick", value: entry.name, onchange: () => choose(entry) }), el("span", {}, entry.title))));
+const examples = [...board.found.slice(0, 1), ...board.cases, ...board.found.slice(1)];
+$("pick").append(...examples.map((entry) => el("label", {}, el("input", { type: "radio", name: "pick", value: entry.name, onchange: () => choose(entry) }), el("span", {}, entry.title))));
 hang(board);
 const first = board.found.find((f) => f.name === "truebit.json") ?? board.found[0];
-$("go").addEventListener("click", async () => {
+$("go").addEventListener("click", () => checkCase(first));
+async function checkCase(entry) {
   $("pick").scrollIntoView();
-  if (now.entry !== first && !(await choose(first))) return;
+  if (now.entry !== entry && !(await choose(entry))) return;
   if (!now.stop) $("run").click();
   $("run").focus({ preventScroll: true });
-});
+}
+for (const entry of board.cases) {
+  const check = document.querySelector(`[data-check="${entry.name}"]`), read = document.querySelector(`[data-read="${entry.name}"]`);
+  check.addEventListener("click", () => checkCase(entry));
+  read.addEventListener("click", () => show(entry));
+  check.disabled = read.disabled = false;
+}
 if (!selection) await choose(first);
 if (initialJudgeVisit && location.hash === "#judges" && revision === 1 && !now.entry?.submission) {
   // The example buttons above the score card have only just acquired their height.
@@ -722,5 +730,5 @@ if (targetBelowBoard) {
   }
   readerMoved.abort();
 }
-const asked = board.found.find((f) => `#${f.address}` === location.hash.toLowerCase());
+const asked = examples.find((f) => `#${f.address}` === location.hash.toLowerCase());
 if (asked) await show(asked);
