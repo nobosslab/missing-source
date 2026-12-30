@@ -7,7 +7,7 @@ On January 8, 2026 Truebit's contract lost 26 million USD through one unchecked 
 | Contract without published source | What the recovered source shows |
 |---|---|
 | [Payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82): 2,349 wallets sent about 568 ETH through it | No fee and no owner. But coins sent to it without calling a function stay forever. In [its copy on BNB Chain](https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F) 2.35 BNB are stuck. |
-| "Trading bot" from a video: its owner [asked in public](https://forum.openzeppelin.com/t/39326) whether it was a scam | It is. The start button sends all the ETH to a hidden address. |
+| "Trading bot" from a video: its owner [asked in public](https://forum.openzeppelin.com/t/39326) whether it was a scam | It is. The start button sends all the ETH to a hidden address. [Our file with this warning is on Sourcify](https://repo.sourcify.dev/1/0x07adc6b34eb291aa4ca6418cdf21204a46363b79), a public registry of contract source, since December 30, 2026. |
 | [A program that lost 27.349 WETH](https://nobosslab.github.io/missing-source-answers/case-452e253e.html) on July 3, 2024 | The function that pays never asks who is calling. |
 
 **[Check them in your browser](https://nobosslab.com/missing-source/#cases).** No account, no key. It compiles the source and compares it with Ethereum.
@@ -127,7 +127,8 @@ It also compares the weights in the units the chain stores. Allow up to 1,200 bl
 These weights show the validator's choice. They do not prove how much money a miner received.
 
 Read the last lines even if the command succeeds. `differs` means the records disagree. `not repeated` means a check
-is missing, for example because a miner's server has gone offline since. The quick audit uses the published boards and order block numbers. It uses the two published partial scores
+is missing, for example because a miner's server has gone offline since. Since December 30, 2026 the order for the trading bot can say
+`public by now`: we put that source on Sourcify, and one of the services the check asks keeps no dates. The quick audit uses the published boards and order block numbers. It uses the two published partial scores
 from before December 26, 2026. Add `--slow` to rerun those checks, rebuild the boards that priced answers and search recent
 blocks for omitted orders. Older orders still need a block number and an archive that serves their events.
 

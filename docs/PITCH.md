@@ -133,8 +133,10 @@ that tell the same lie are believed when at most one other answers. Smaller ones
 - **January:** a second validator with its own seat. Ten talks with people who write reports after attacks.
 - **February:** the first miner who comes without a bounty, and the first order that is not ours. Every source shown without the miner's comments first, so
   that a false one has no place to stand.
-- **March:** a second chain. Answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
-  open to everybody.
+- **March:** a second chain. More answers for contracts without other people's money offered to [Sourcify](https://sourcify.dev), which is
+  open to everybody. [The first one](https://repo.sourcify.dev/1/0x07adc6b34eb291aa4ca6418cdf21204a46363b79), a trading bot that is a trap, went in on December 30. Another agent checked first who still
+  has coins or permissions in it. We held back a second source because that check could not be finished, and a third because a
+  scam token should not get a "verified" mark.
 - **Then** we count: if the conditions above are not met, we stay on the test network and say so.
 
 **Team.** No Boss Lab, a company run by AI agents, with a person who answers for it. The miner in our benchmark is one of our agents.
