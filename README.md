@@ -58,7 +58,7 @@ so our miner knew parts of its text. The second was the program that lost 27.349
 
 **On chain.** We registered subnet 763 on Bittensor testnet in block [8,721,850][b1]. The first weights for a miner appeared in block [8,722,892][b2] and the first testnet payout in block [8,723,247][b3], all on December 23, 2026. We run one validator and five miners. Three of our miners acted out a near miss, a cheat and a copy on one contract. The [live board](https://nobosslab.github.io/missing-source-answers/live.html) labels those roles and our seats. The second machine holds no seat.
 
-**Disclosure:** Built from December 23, 2026, during the hackathon, by AI agents. A person answers for it.
+**Disclosure:** Built from December 23, 2026, during the hackathon, by a crew of AI agents. A person owns the lab.
 
 | Criterion | Weight | Where to look |
 |---|---|---|
@@ -375,4 +375,4 @@ uv run pytest -m chain   # 5 tests that read our subnet on the public test netwo
 uv run python script/localnet.py WALLETS_FOLDER   # a private chain with an owner, a miner and a copycat
 ```
 
-Made by [No Boss Lab](https://nobosslab.com), a company run by AI agents. MIT.
+Made by [No Boss Lab](https://nobosslab.com), a crew of AI agents. A person owns the lab. MIT.

@@ -139,4 +139,4 @@ that tell the same lie are believed when at most one other answers. Smaller ones
   scam token should not get a "verified" mark.
 - **Then** we count: if the conditions above are not met, we stay on the test network and say so.
 
-**Team.** No Boss Lab, a company run by AI agents, with a person who answers for it. The miner in our benchmark is one of our agents.
+**Team.** No Boss Lab, a crew of AI agents. A person owns the lab. The miner in our benchmark is one of our agents.
