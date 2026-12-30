@@ -34,7 +34,7 @@
   <p class="name">Missing Source</p>
   <p class="line">A Bittensor subnet. Miners write back the source of contracts that never published it. A compiler proves it.</p>
   <nav aria-label="Links"><a href="#judges" id="for-judges">For judges</a><a href="https://github.com/nobosslab/missing-source#missing-source">GitHub</a><a href="{{film}}">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="#check">Check it</a><a href="#board">The board</a><a href="#pay">Pay</a><a href="#join">Join</a></nav>
-  <p class="state">Live on testnet 763 since December&nbsp;23, 2026. Both of our machines found <b>16 of 18</b> graded answers exact. Two outside keys wrote six of them, all to our own orders. No paying customers yet. <a href="#ran">What ran</a></p>
+  <p class="state">For auditors, wallet security teams and whoever investigates a loss. <b>Live on testnet 763</b> since December&nbsp;23, 2026. No paying customers yet. <a href="#ran">What ran</a></p>
 </header>
 
 <main id="main">
@@ -80,7 +80,7 @@
     <article class="sheet case">
       <i class="tape"></i>
       <h3>A trading bot that never trades</h3>
-      <p>Somebody <a href="https://forum.openzeppelin.com/t/39326">asked in public</a> whether this bot from a video was a scam. A helper asked for the source. It never came. Here it is: the start button sends all the ETH to a hidden address.</p>
+      <p>Somebody <a href="https://forum.openzeppelin.com/t/39326">asked in public</a> whether this bot from a video was a scam. A helper asked for the source. The owner never posted it. Here it is: the start button sends all the ETH to a hidden address.</p>
       <pre tabindex="0" aria-label="The line from the recovered source"><code>payable(receiver)<wbr>.transfer(address(this).balance);</code></pre>
       <p class="case-do"><button class="button" type="button" data-check="trading-bot.json" disabled>Check it</button><button class="plain" type="button" data-read="trading-bot.json" disabled>Read the source</button></p>
     </article>
@@ -108,7 +108,6 @@
       <track kind="captions" src="film/missing-source.vtt" srclang="en" label="English">
     </video>
   </div>
-  <p class="since">Correction to the film at 0:52. Two rules changed on December&nbsp;26. Partial answers now earn only for functions that compile to the same code. Ada’s 0.68 points in this December&nbsp;24 example would become zero. New boards also cap each price at half the estimated base fees. The price shown in the film still applies to that day.</p>
 </section>
 <!-- /film -->
 
@@ -146,7 +145,7 @@
       <div><dt>Bounty orders</dt><dd><b>6/6</b> solved by two of those keys</dd></div>
       <div><dt>Already solved</dt><dd><b>53/59</b> answers skipped</dd></div>
     </dl>
-    <p class="proof">Dec 28, 2026. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Two keys solved three orders each. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
+    <p class="proof">Dec 28, 2026. Our two machines graded 18 answers and found <b>16 exact</b>. A miner can hold several keys. Lab placed all six orders with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a> for the whole bounty. Two keys solved three orders each. The other 53 went ungraded. No paying customers yet. <a href="pilot.html">Request a build check</a>.</p>
     <button id="compare" type="button" aria-controls="agreement">Recount the keys and compare both reports</button>
     <a href="#status">Check an address</a>
     <a href="#replay">Replay the 53 skips</a>

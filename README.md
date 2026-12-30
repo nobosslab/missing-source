@@ -30,9 +30,6 @@ Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](d
 
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
-**Film correction at 0:52.** Two rules changed on December 26. Partial answers now earn only for functions
-that match once compiled. New board prices are also capped at half the estimated base fees.
-
 ## Results
 
 | What we measured | Result | What you can check |
