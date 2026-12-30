@@ -319,7 +319,7 @@ reader may not be a friend. So:
   price. Two validators that judge the same answer before and after such a midnight pay different amounts. The step is
   largest from January 6 to 8, 2027, when the boards with the old worth close.
 - The mirror's missing date matters for orders too. If a maker publishes the source there after an order, a validator that
-  looks the order up later opens nothing. `missing audit` then says "public by now", not "differs".
+  looks the order up later opens nothing. `missing audit` compiles the answer again all the same and says "public by now", not "differs".
 - **Ethereum is read from five free public nodes, and no single one is believed where money hangs on it** (`missing/witness.py`).
   At least two companies' nodes must say the same about the first block of a day, the code of each contract on a board or in an
   order, the program behind each proxy, the fees that were burned and the price of TAO. When they differ, nobody is paid on it.

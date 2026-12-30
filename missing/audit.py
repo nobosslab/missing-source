@@ -13,14 +13,14 @@ import json
 import sys
 import time
 from collections import Counter
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import bittensor as bt
 import httpx
 from bittensor.intents.weights import normalize
 
-from . import orders, wire
+from . import orders, validator, wire
 from .board import PUBLIC, Board, build_board
 from .ledger import Ledger
 from .score import INEXACT, Verdict
@@ -56,6 +56,8 @@ class Auditor(Validator):
         self.said = {(v["digest"], v["hotkey"]): v for v in book["verdicts"]}
         self.judged = book.get("judged", {})  # digest -> the block in which our validator decided
         self.unavailable: set[str] = set()  # contracts with orders whose events the archive no longer serves
+        self.since: set[str] = set()  # ordered contracts whose source is public by now, opened again to repeat the rest
+        self.tried: set[tuple] = set()  # orders for which that was tried
         self.then: dict[tuple, dict[str, tuple]] = {}
         self.clock = lambda block: datetime.datetime.now(datetime.timezone.utc)  # block -> when it was made
 
@@ -94,6 +96,33 @@ class Auditor(Validator):
 
     async def look_up(self) -> None:
         """Finish all the batches before settling. The last look-up could change the first price."""
+        await self.all_batches()
+        await self.open_public()
+
+    async def open_public(self) -> None:
+        """A source that came out after the order closes the contract to whoever looks now, because the mirror tells no date.
+        Where we published a score it was open to us. So it is opened again, the answer is compiled and counts in the weights.
+        Only one question stays: whether the source was public when it was ordered. The row says so."""
+        scored, opened = {v["contract"] for v in self.said.values() if v["score"] is not None}, False
+        for order in self.books.orders:
+            key = order["contract"], order["block"]
+            if order.get("why") != PUBLIC or key in self.tried:
+                continue
+            self.tried.add(key)
+            try:
+                task, block = await asyncio.to_thread(validator.look_up, order["contract"], order["time"], public_too=True)
+            except Exception as problem:
+                self.say(f"{order['contract'][:10]} is public by now and cannot be opened again: {str(problem)[:200]}")
+                continue
+            if task.address in scored:
+                order.update(opens={"task": asdict(task), "block": asdict(block)}, why="")
+                self.since.add(task.address)
+                self.say(f"opened again although its source is public by now: {order['contract'][:10]}")
+                opened = True
+        if opened:
+            await asyncio.to_thread(self.open_tasks)
+
+    async def all_batches(self) -> None:
         if not self.pending_orders():
             return
         for attempt in range(TRIES):
@@ -241,9 +270,11 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
         key = entry.digest, entry.hotkey
         mine = judged.get(key) or {"score": None, "why": auditor.unjudged(entry)}
         ours = said.pop(key, None)
-        wrong = differences(entry, mine, ours, key in auditor.leaned) if ours else []
+        wrong, public = differences(entry, mine, ours, key in auditor.leaned) if ours else [], ""
         if wrong:
             word = "differs"
+        elif entry.contract in auditor.since and mine["score"] is not None and ours and ours["score"] is not None:
+            word, public = "not repeated", ", public by now"
         elif mine["score"] is None and ours and ours["score"] is not None and entry.contract in auditor.unavailable:
             word, mine = "not repeated", {"score": None, "why": "order unavailable in archive"}
         elif mine["score"] is None and ours and ours["score"] is not None and (mine["why"] == "waits" or auditor.unread()):
@@ -259,7 +290,7 @@ def compare_answers(auditor: Auditor, heard: int) -> list[tuple[str, str, str, s
             word = "same" if mine["score"] == ours["score"] and (mine["score"] is not None or mine["why"] == ours["why"]) else "differs"
         detail = f" ({', '.join(wrong)})" if wrong else ""
         rows.append((word, f"{entry.block:,}", entry.hotkey, entry.contract,
-                     "compiled: not exact" if key in auditor.leaned else words(mine), words(ours) + detail))
+                     ("compiled: not exact" if key in auditor.leaned else words(mine)) + public, words(ours) + detail))
     for ours in said.values():
         word, why = ("not repeated", SILENT) if ours["hotkey"] in auditor.silent else ("differs", "no such promise on the chain")
         rows.append((word, f"{ours['block']:,}", ours["hotkey"], ours["contract"], why, words(ours)))
@@ -447,8 +478,9 @@ async def audit(chain, netuid: int, network: str, folder: Path, where: str, slow
         left.append("The decision blocks come from the published verdicts. The board dates assume 12 seconds per block.")
     if single := sum("unchecked" in v for v in auditor.books.verdicts):
         left.append(f"For {single} verdicts only one Ethereum node confirmed the code during this check.")
-    if hidden := sum(row[4] == "public by now" for row in rows):
-        left.append(f"Ordered contracts whose source is public by now: {hidden}. Whether it was when they were ordered, the services do not tell.")
+    if hidden := sum(row[4].endswith("public by now") for row in rows):
+        left.append(f"Ordered contracts whose source is public by now: {hidden}. Whether it was when they were ordered, the services do not tell."
+                    + (" We compiled their answers again all the same." if auditor.since else ""))
     if auditor.leaned:
         some = "One answer from before December 26 is" if len(auditor.leaned) == 1 else f"{len(auditor.leaned)} answers from before December 26 are"
         left.append(f"{some} not the program on Ethereum: that was compiled again. How much it gets right was not, that took up to 25 minutes each. "

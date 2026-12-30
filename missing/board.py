@@ -633,9 +633,10 @@ PUBLIC = "its source is public already"
 
 
 @other_node_next
-def look_up(address: str, moment: float) -> tuple[Task, Block]:
+def look_up(address: str, moment: float, *, public_too: bool = False) -> tuple[Task, Block]:
     """The contract that a buyer named, as it was in the first final Ethereum block after his order. Its worth is his
-    order alone, so it has none here: with the points for users and size an order would be the cheap way to plant."""
+    order alone, so it has none here: with the points for users and size an order would be the cheap way to plant.
+    `public_too` is for the audit: it opens a contract although its source is public by now."""
     with ThreadPoolExecutor(4) as pool:
         reader = Reader(None, pool)
         block = reader.first_block(math.ceil(moment))
@@ -645,11 +646,12 @@ def look_up(address: str, moment: float) -> tuple[Task, Block]:
         raise NothingToSolve("there is no contract at this address")
     if not known_compiler(code, _versions()):
         raise NothingToSolve("its code does not name a Solidity compiler that we have")
-    public = published(program, block.timestamp)
-    if public:
-        raise NothingToSolve(PUBLIC)
-    if public is None:
-        raise RuntimeError("the services that keep sources gave no clear answer")
+    if not public_too:
+        public = published(program, block.timestamp)
+        if public:
+            raise NothingToSolve(PUBLIC)
+        if public is None:
+            raise RuntimeError("the services that keep sources gave no clear answer")
     return Task(program, address, 0, len(live_code(code)), len(code), solc_version(code), 0.0), block
 
 

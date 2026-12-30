@@ -78,9 +78,9 @@ def receipt(tmp_path, monkeypatch):
                 else:
                     yield dict(purchase)
 
-    def lookup(address, moment):
+    def lookup(address, moment, *, public_too=False):
         state.calls.append((address, moment))
-        if state.unavailable:
+        if state.unavailable and not public_too:
             raise state.unavailable
         program = BOUGHT if address == PROXY else address
         return Task(program, address, 0, 20, 20, "0.8.25", 0.0), Block(2, int(moment), "0x")
@@ -171,6 +171,20 @@ def test_old_order_with_inconclusive_evidence_is_named(receipt, error, reason):
     good, text = receipt.run()
     assert good and "1 not repeated" in text and reason in text, text
     assert 1 <= len(receipt.calls) <= audit.TRIES
+
+
+def test_a_source_that_came_out_since_leaves_the_weights_alone(receipt):
+    """December 30, 2026: we put an ordered contract on Sourcify, and the audit said that our weights differ."""
+    receipt.unavailable = NothingToSolve(PUBLIC)
+    good, text = receipt.run()
+    assert good and "exact, 0.08 points, public by now" in text and "2 same, 0 differ, 1 not repeated" in text, text
+    assert "source is public by now: 1" in text and "compiled their answers again" in text, text
+
+
+def test_a_public_source_does_not_hide_a_wrong_award(receipt):
+    receipt.unavailable, receipt.row["points"] = NothingToSolve(PUBLIC), 0.5
+    good, text = receipt.run()
+    assert not good and "1 differ" in text and "points 0.5 instead of" in text, text
 
 
 @pytest.mark.parametrize("field, value", [("block", PROMISE + 1), ("contract", OTHER), ("share", 0.0), ("points", 0.0757)])
