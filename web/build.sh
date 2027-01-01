@@ -4,8 +4,9 @@ set -e
 cd "$(dirname "$0")"
 rm -rf ../dist && mkdir ../dist
 node prepare.mjs
-${ESBUILD:-npx --yes esbuild@0.25} app.js --bundle --minify --format=esm --target=es2022 --outfile=../dist/app.js --log-level=warning
-${ESBUILD:-npx --yes esbuild@0.25} pilot.js --bundle --minify --format=esm --target=es2022 --outfile=../dist/pilot.js --log-level=warning
+for entry in app pilot cases evidence; do
+  ${ESBUILD:-npx --yes esbuild@0.25} "$entry.js" --bundle --minify --format=esm --target=es2022 --outfile="../dist/$entry.js" --log-level=warning
+done
 cp -R style.css fonts faces paper found lookup.json pilot.html pilot.css ../dist/
 # The film, when it is there: missing-source.mp4, poster.jpg and missing-source.vtt. Without them the page has no such section.
 FILM=${FILM:-../film/cut/out}

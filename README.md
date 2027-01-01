@@ -1,32 +1,32 @@
 # Missing Source
 
-**A Bittensor subnet where miners write back source code that nobody published, and a compiler proves it.**
+**Can this contract still earn points?** [Check an Ethereum address](https://nobosslab.com/missing-source/#status) before you start. Miners on Bittensor testnet 763 reconstruct contract source and validators compare the compiled bytes with the deployed program.
 
-On January 8, 2026 Truebit's contract lost 26 million USD through one unchecked plus sign. Its source had never been published. Our miner wrote it back from the bytes on the chain, and three more:
+Our agent reconstructed four unpublished programs, including Truebit’s contract after its January 2026 loss. The [four case studies](https://nobosslab.com/missing-source/cases.html) show what we could verify and what we had to infer.
 
 | Contract without published source | What the recovered source shows |
 |---|---|
-| [Payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82): 2,349 wallets sent about 568 ETH through it | No fee and no owner. But coins sent to it without calling a function stay forever. In [its copy on BNB Chain](https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F) 2.35 BNB are stuck. |
+| [Payment helper](https://etherscan.io/address/0x005ee5025dd27a99418bd33690c8def042310c82): 2,349 wallets sent about 568 ETH through it | No fee and no owner. Coins sent to it without calling a function stay forever. On Dec 30, 2026 [its copy on BNB Chain](https://bsctrace.com/address/0xD5Ae68556eD526343407aC3cFbAD9639c58ad99F) held 2.35 BNB in stuck funds. |
 | "Trading bot" from a video: its owner [asked in public](https://forum.openzeppelin.com/t/39326) whether it was a scam | It is. The start button sends all the ETH to a hidden address. [Our file with this warning is on Sourcify](https://repo.sourcify.dev/1/0x07adc6b34eb291aa4ca6418cdf21204a46363b79), a public registry of contract source, since December 30, 2026. |
 | [A program that lost 27.349 WETH](https://nobosslab.github.io/missing-source-answers/case-452e253e.html) on July 3, 2024 | The function that pays never asks who is calling. |
 
-**[Check them in your browser](https://nobosslab.com/missing-source/#cases).** No account, no key. It compiles the source and compares it with Ethereum.
+**[Check them in your browser](https://nobosslab.com/missing-source/#check).** Compare the compiled output with Ethereum without an account or key.
 
-**Who needs it.** People who must be sure what a contract does: auditors, wallet security teams, whoever investigates a loss. A free decompiler gives them a good guess in a minute. It does not promise the same program. We have no paying customer yet.
+Auditors, wallet teams and investigators can review a proposed source file, change it and repeat the check. A match proves neither authorship nor safety.
 
-**How it works.** Miners get the address of a deployed Ethereum contract and hand in Solidity. The validator skips contracts already solved or off the board. It compiles the answers it grades and compares the code with the deployed program under [these rules](docs/MECHANISM.md#how-one-answer-is-scored). A match can reproduce the code without recovering the author's original names or comments.
+**How it works.** The validator skips solved or unlisted contracts. It compiles each remaining Solidity answer and compares the output under [these rules](docs/MECHANISM.md#how-one-answer-is-scored). A match can leave the original names and comments unknown.
 
-**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved three [bounty orders](#bounty) each. The other 53 submissions were skipped once a full score stood. A miner can hold several keys. We put 25 USDC in escrow and have no paying customer to report. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). One list was unavailable in our repeat check.
+**14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved three [bounty orders](#bounty) each. The other 53 submissions were skipped once a full score stood. A miner can hold several keys. Lab placed all six orders and put 25 USDC in escrow. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). We retrieved submission lists covering 58 of 59 answers. One host was unreachable.
 
-**[Check the first bounty order](https://nobosslab.com/missing-source/#judges).** Both Lab reports give the same miner a score of 1 at promise block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
+**[Check the first bounty order](https://nobosslab.com/missing-source/#judges).** Both Lab reports give the same miner a score of 1 for the commitment in block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
 
-**[Replay 53 skips](https://nobosslab.com/missing-source/#replay).** At promise time, our new lookup would have warned about 36 of the skips and none of the six full scores. An hour earlier, it would have warned about 28. Inspect each order and the reports available at the time. We don’t know actual start times or what miners spent.
+**[Replay 53 skips](https://nobosslab.com/missing-source/evidence.html#replay).** We replayed the reports available when miners recorded each answer. The score lookup would have warned about 36 of 53 skipped answers. It would have flagged none of the six full scores. Checking one hour before each commitment would have flagged 28 of the 53. We cannot see when miners started or how much they spent.
 
 Of 16 wallets with a public grant receipt, [12 submitted 54 of the 59 answers](docs/MINERS.md#from-test-coins-to-submissions). [What one miner told us](docs/MINERS.md#what-one-miner-told-us) explains how a local match, a subnet score and a bounty result can differ.
 
 **[Try it in your browser](https://nobosslab.com/missing-source/)** ·
 **[Film](https://nobosslab.com/missing-source/#film)** (under three minutes, plays on the page) ·
-**[Compare one and two build workers](https://nobosslab.com/missing-source/#build-race)** on 32 new local orders. For the same six-guess queue, two workers took 31% less time and 8% more compiler CPU time. Both searches matched 21 orders. A single worker using a different fixed order matched **27**. [Check all 577 attempts](docs/BUILD-RACE.md). We supplied the source inventory, so the trial cannot price writing the missing code.
+**[Compare one and two build workers](https://nobosslab.com/missing-source/evidence.html#build-race)** on 32 toy orders. For the same six-guess queue, two workers took 31% less time and 8% more compiler CPU time. Both searches matched 21 orders. A single worker matched **27** by trying builds in a different sequence. [Check all 577 attempts](docs/BUILD-RACE.md). We supplied the source inventory, so the trial cannot price writing the missing code.
 
 **[Pitch](docs/PITCH.md)** · **[How miners are paid](docs/MECHANISM.md)**
 
@@ -46,7 +46,7 @@ The network figures are from **December 28, 2026 at 18:03 UTC**, block 8,761,395
 
 **[How much does checking cost?](docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file)** We compiled all 18 graded files three times each. The 48 matches and six expected misses took 328 seconds. That is about 0.000078 USD of shared host time per match, including misses. This measures comparison of prepared files. Customer work also requires gathering inputs, preparing a build and helping the customer verify it.
 
-**[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** On December 28 at 12:32 UTC miners received 4.9% of the testnet reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on December 29. We take up to three agreements through January 10, 2027 at 5 USDC on Base per confirmed, on-time match. That caps gross revenue at 15 USDC. To break even, all pilot costs including failed checks must average at most 5 USDC per paid check. The miner bounty is a separate expense.
+**[Testnet rewards](https://nobosslab.github.io/missing-source-answers/live.html#h-pay) and customer payments.** On Dec 28 at 12:32 UTC miners received 4.9% of the reward and 95.1% was burned. We count no revenue from those tokens. Our [build check pilot](https://nobosslab.com/missing-source/pilot.html#orders) had **zero accepted orders and 0 USDC revenue** on Jan 1, 2027. Up to three agreements through Jan 10, 2027 at 23:59 UTC. Pay 5 USDC on Base only after you confirm an on-time match. At most 15 USDC before costs. The 25 USDC miner bounty is a separate expense.
 
 **What we hand in ourselves.** Most contracts on the daily board guard other people's money or are somebody's private trading
 program, so we do not publish answers for them ourselves. An outside miner can earn testnet rewards for a qualifying improvement. Where an answer can hurt
@@ -76,17 +76,13 @@ so our miner knew parts of its text. The second was the program that lost 27.349
 
 ## Check it yourself
 
-On January 8, 2026 Truebit's contract lost 26 million USD through one unchecked plus sign. Its source had never been
-published. This is the line, from a source our reference miner wrote back from the bytecode, with a public report on the
-attack at hand:
+Our miner used a public incident report and the deployed program to reconstruct the Truebit calculation.
 
 ```solidity
 return reserve.mul(amount).mul(amount).mul(100)
        + reserve.mul(amount).mul(totalSupply).mul(200)   // plain `+`, solc 0.6 does not check it
        ...
 ```
-
-No account and no key needed:
 
 ```sh
 # needs git and uv (https://docs.astral.sh/uv/), which brings Python 3.12 by itself
@@ -106,16 +102,14 @@ nothing. So this shows a source without the miner's comments:
 uv run missing read examples/truebit.json --html page.html     # or an address, or no --html to read it in the terminal
 ```
 
-Names that fit an id in the deployed code are bold, all others are pale: they are the miner's word. What is not in the program is
-shaded, a constructor for example. The comments lie closed at the end. The page cannot tell whether a function does what
-its name says. [What else it cannot do](docs/MECHANISM.md#known-limits).
+Bold names match an identifier in the deployed program. Pale names are the miner’s guesses. Shading marks code absent from the deployed program, such as a constructor. Expand the comments at the bottom to read them. A function’s name can be misleading. [Known limits](docs/MECHANISM.md#known-limits).
 
 To check a source without installing anything, press the button on the [page](https://nobosslab.com/missing-source/): it runs the Solidity compiler in your browser.
 
 The chain holds 8,721 bytes for this contract, and 8,668 of them are compared. The other 53 are a note that the compiler
 adds at the end: a hash of the source text, comments included. Nobody can rebuild it without the lost file, and it never runs.
 
-And this judges again what the subnet has judged:
+Use `missing audit` to replay the validator’s decisions.
 
 ```sh
 uv run missing audit
@@ -145,23 +139,14 @@ docker build -t missing-source . && docker run --rm --read-only --tmpfs /tmp --t
 
 ## Why a subnet
 
-- **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) got 42 of 600 contracts right, with one
-  try and one repair. "Right" there means the same behaviour in replayed calls. We ask for every byte. It takes tools,
-  search and many rounds with the compiler. That is what miners compete in.
-- **Certain to check.** A compiler run takes a second, and everybody who repeats it gets the same answer. No judge model,
-  no hidden test set. The chain is the answer key. Today the only validator is ours, and `missing audit` repeats what it says.
-  Once there is a second validator, nobody has to trust the owner for the pay either.
+- **Hard to make.** The best model in [SCDBench](https://arxiv.org/abs/2605.29059) got 42 of 600 contracts right, with one attempt and one chance to fix it. The benchmark checks behaviour in replayed calls. We compare compiled bytes. We exclude compiler metadata and deployment values as described in the [scoring rules](docs/MECHANISM.md#how-one-answer-is-scored).
+- **Repeatable check.** Anyone with the source file, build settings and deployed program can run the comparison. Only Lab’s validator currently tells the network how to divide rewards.
 - **Wanted.** Chainalysis counted at least [36.7 million USD](https://cointelegraph.com/news/ai-powered-attackers-stole-367m-from-unverified-defi-contracts-chainalysis) lost in four attacks on unverified contracts in the six months to
   June 2026, 26.2 million of it Truebit's. Attackers read bytecode with AI. The people who use these contracts cannot.
 - **There is always more.** On December 22, 2026 we sampled 300 Ethereum blocks from the previous 14 days. The 53,193 calls touched 2,165 programs. Of those, 60 programs used by at least three wallets lacked source on Sourcify or Etherscan's mirror. Our
   validator's board of December 23 had 60 open contracts too, and the board of December 24 added 15 new programs.
 
-**Our own agent did 16 of 17. So why a market?** Because that was one supplier on one day, at about 3 USD of model time
-per contract (our estimate). A single supplier picks which contracts get read, names the price and can stop. Here the
-next contract goes to whoever is first with it, by any model or tool, and nobody has to trust them, because the compiler
-checks. A model alone does not do this work either: one try and one repair gave 7% in SCDBench, on other contracts and with
-an older model than ours. The rest is tools, search and rounds with the compiler, and that is what miners sell. There is
-room above us as well: the 17th contract, code that was not written in Solidity, and every other EVM chain.
+**Why a market if our own agent matched 16 of 17 contracts?** We chose the sample and estimated model time at 3 USD per contract. A single supplier controls the list, price and availability. On the subnet, miners can choose their tools and compete to improve the same public answer. Our last example remains unmatched. Other chains and contracts written in languages besides Solidity are outside this trial.
 
 **Next to [Kober](https://github.com/yuviji/kober) (netuid 691), which asks for C that compiles to the same bytes:** its
 validators make a private function for each miner, so nobody can copy an answer, while our tasks are whole contracts that
@@ -178,11 +163,9 @@ A general AI agent with [`PROMPT.md`](missing/PROMPT.md) and the tools in this r
 | middle | 6 | 6 | 2,816 to 7,055 | 7 to 29 minutes |
 | large | 6 | 5 | 11,711 to 15,527 | 12 to 54 minutes |
 
-In the sixth large one, a router, every function is equal, but the compiler places a few helpers in another order: after 74 minutes and
-five names found by search the layout still differs. They are routers, a bridge that held 34 ETH, order takers of trading firms, fake tokens. The honest limits: for two of the large ones
-the agent found an older, published relative and started from it. Names that no database knows are made up to fit
-their four-byte id and marked as guesses in the source, and so are constructors, which the deployed code does not
-contain. One router calls eight linked libraries that are contracts of their own; those are stubs in our answer.
+One router matched function by function, yet the compiler placed helpers in a different order. The sample included routers, a bridge that held 34 ETH, trading firms’ order handlers and fake tokens.
+
+For two large contracts the agent began with an older published relative. Unknown names and constructors are guesses. Our [case notes](https://nobosslab.com/missing-source/cases.html#cases) explain why a runtime match cannot confirm constructor parameters. One router’s eight linked libraries are stubs in our answer.
 
 [`benchmark/results.json`](benchmark/results.json) lists the sizes, compiler and digest for each answer. To reproduce a digest, parse its JSON and hash the UTF-8 bytes from [`pack`](missing/wire.py) with SHA-256. It sorts keys and omits formatting whitespace. Six sources are in that folder,
 four small and two middle ones, and `uv run missing check benchmark/0x….json` repeats the result. **None of the large ones is open.**
@@ -228,7 +211,7 @@ The rules, the reasons and everything we tried against them: [docs/MECHANISM.md]
 uv run missing status 0x9cbe55fbdea69cd48d597e3f84368c041ac8c47a
 ```
 
-That first order already has a score of one. No new submission can improve it. To check several addresses, put them after `status`, separated by spaces. Add `--json` for one record per address in an array. A failed check exits nonzero. Read the state before deciding what to do.
+That first order already has a score of one. No new submission can improve it. To check several addresses, put them after `status`, separated by spaces. Add `--json` for one record per address in an array. A failed check exits nonzero.
 
 | State | What it means |
 |---|---|
@@ -311,9 +294,7 @@ it, or the earlier dates can be lost. A new hand-in takes no points away. You ea
 Even an exact match can lose points for functions hidden in assembly. Once the score reaches 1 there is nothing left to earn. After five in a row that add nothing, your files are looked at last for a day. An answer that you change, even in a
 comment, is a new answer with a new date.
 
-**5. See the verdict.** Our validator looks every five minutes. An exact answer is judged in a second and stands on the
-[live page](https://nobosslab.github.io/missing-source-answers/live.html) with your key minutes later. The pay follows when the chain opens the next weights,
-about two hours on the test network.
+**5. See the verdict.** Our validator checks every five minutes. Look for your key on the [live page](https://nobosslab.github.io/missing-source-answers/live.html). Miners receive test coins at the next reward update, about two hours later on testnet.
 
 <a id="bounty"></a>
 **[Miner bounty on Elgora](https://elgora.ai/bounties/19).** On December 25, 2026 we put **25 USDC in escrow** for six contracts we ordered. We had an exact answer in reserve for each. The first outside key committed an exact answer in block [8,740,703][b4], about 19 minutes after the start. Within 75 minutes two outside keys had supplied exact answers to all six. One person can hold multiple keys.
@@ -322,7 +303,7 @@ about two hours on the test network.
 
 **By itself.** With `--board board.json --solver ./examples/solve.sh` instead of `--add` the miner goes through the board alone. The solver is any
 command that gets an address and leaves `answer.json` in the folder it is started in. Ours is a general AI agent with
-[`PROMPT.md`](missing/PROMPT.md). A better one is what this subnet pays for.
+[`PROMPT.md`](missing/PROMPT.md).
 
 ## Validate
 
@@ -333,10 +314,7 @@ uv run python -m missing.validator --netuid 763 --wallet W
 Linux on x86 or a Mac, Python 3.11 or 3.12, about 1 GB of disk for compilers and saved state. No GPU and no key for any service:
 public nodes are enough. Add `--dry` to watch without a wallet. An answer costs some seconds, exact or not.
 
-The first start makes the boards of the last two weeks, about five minutes each. Orders it takes from the blocks that our
-published verdicts name, and reads what was burned there from the chain itself. All other blocks it searches meanwhile. That
-takes up to two days, because the public test node gives old blocks slowly. With `--orders-from ''` it searches them first and needs no
-list from us. On December 24, 2026 an empty machine came to its first weights in 11 minutes, with two boards.
+On first start the validator builds two weeks of daily boards, about five minutes each. It looks first for orders in blocks listed in our published verdicts and checks the amount burned on chain. It searches other blocks in the background. Public test nodes can take up to two days to serve that history. Pass `--orders-from ''` to search all blocks up front without our list.
 
 `docker compose up validator` runs it with the compiler shut in a container.
 

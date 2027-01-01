@@ -44,21 +44,48 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   await picture("0-waiting");
   come();
   await page.locator("#settings").filter({ hasText: "solc" }).waitFor();
-  want(await page.locator("#go").isEnabled() && await page.locator("#go").evaluate((b) => b.getBoundingClientRect().bottom <= innerHeight), `${kind}: the button to press is on the first screen`);
+  want(await page.locator("#go").isEnabled() && await page.locator("#check-score").evaluate(b => b.getBoundingClientRect().bottom <= innerHeight), `${kind}: check scores on the first screen`);
   await page.evaluate(() => document.fonts.ready);
   await picture("1-first");
-  await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
+  await picture("lookup",page.locator("#status"));
   await wide("at first");
-  const caseButtons = page.locator("[data-check], [data-read]");
-  want(await caseButtons.count() === board.cases.length * 2 && (await caseButtons.evaluateAll((all) => all.every((b) => !b.disabled))), `${kind}: two live buttons for each of the ${board.cases.length} cases`);
+  await page.goto(home + "/cases.html#cases");
+  await page.locator(".first").screenshot({ path: join(shots, `${kind}-1b-sheet.png`) });
+  const caseButtons = page.locator(".case-do a");
+  want(await caseButtons.count() === board.cases.length * 2 && await caseButtons.evaluateAll(all => all.every(a => a.href.endsWith("#check"))), `${kind}: two direct links for each case`);
   await page.locator("#cases").scrollIntoViewIfNeeded();
   await picture("cases", page.locator("#cases"));
   for (const entry of board.cases) {
-    await page.locator(`[data-read="${entry.name}"]`).click();
+    await page.goto(home + "/cases.html#cases");
+    await page.locator(`.case-do a.plain[href*="${entry.name.replace(".json","")}"]`).click();
     await page.locator("#opened-title").filter({ hasText: entry.title }).waitFor();
     want(await page.locator("#opened").evaluate((d) => d.open) && await page.locator("#opened mark").count() === 1, `${kind}: ${entry.title}: the source opens with its line marked`);
     await page.keyboard.press("Escape");
   }
+  await page.goto(home + "/#replay");
+  await page.waitForURL(home + "/evidence.html#replay");
+  await page.locator("#run-replay").click();
+  await page.locator("#replay-detail").waitFor();
+  want(/36 of 53 skips/.test(await page.locator("#replay-result").innerText()), kind + ": 36 skipped submissions could have drawn warnings");
+  await page.locator("#replay-detail summary").click();
+  let total = 0;
+  for (let order=1;order<=6;order++) {
+    await page.locator("#order-history").selectOption(String(order));
+    total += await page.locator("#order-table tbody tr").count();
+  }
+  want(total === 59, kind + ": all 59 submissions available across six orders");
+  await wide("with the replay");
+  await picture("replay",page.locator("#replay"));
+  want(await page.locator("#race-select option").count() === 32,kind + ": 32 worker test orders");
+  const original = await page.locator("#race-copy").innerText();
+  await page.locator("#race-next").click();
+  want(await page.locator("#race-copy").innerText() !== original,kind + ": a second worker result");
+  await picture("race",page.locator("#build-race"));
+  await page.goto(home + "/pilot.html");
+  want(/5 USDC\s+on Base/.test(await page.locator(".price").innerText()) && /Never pay in advance/.test(await page.locator("main").innerText()), kind + ": buyer terms");
+  await wide("with the pilot");
+  await page.goto(home + "/#reports");
+  await page.locator("#settings").filter({hasText:"solc"}).waitFor();
   await page.locator("#compare").click();
   await page.locator("#compare:enabled").waitFor();
   const report = await page.locator("#agreement").innerText();
@@ -82,7 +109,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
     const began = Date.now();
     await page.locator("#go").click();
     await page.locator("#verdict .says").waitFor({ timeout: 180000 });
-    want((await page.locator("#verdict .says").textContent()) === "Every compared byte agrees.", `${kind}: pressed on the first screen: every compared byte agrees (${((Date.now() - began) / 1000).toFixed(1)} s)`);
+    want((await page.locator("#verdict .says").textContent()) === "Every compared byte agrees.", `${kind}: pressed Check Truebit: every compared byte agrees (${((Date.now() - began) / 1000).toFixed(1)} s)`);
     await page.waitForTimeout(900); // the page glides there
     want(await page.locator("#cells").evaluate((c) => { const r = c.getBoundingClientRect(); return r.top < innerHeight * .8 && r.bottom > 0; }), `${kind}: and the squares are in sight`);
     await picture("1c-pressed");
@@ -103,9 +130,11 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   if (process.env.ONLY !== "pictures") for (const entry of [...(kind === "desktop" ? board.found : board.found.slice(0, 1)), ...board.cases]) {
     const began = Date.now(), radio = page.getByRole("radio", { name: entry.title });
     let says;
-    if (board.cases.includes(entry)) { // its own button chooses it and starts the check
-      await page.locator(`[data-check="${entry.name}"]`).click();
+    if (board.cases.includes(entry)) { // case links preselect a reviewed source for the local check
+      await page.goto(home + "/cases.html#cases");
+      await page.locator(`.case-do a.button[href*="${entry.name.replace(".json","")}"]`).click();
       await page.locator(`#pick input[value="${entry.name}"]:checked`).waitFor({ state: "attached" });
+      await page.locator("#run:enabled").click();
       await page.locator("#run.busy, #agreed:visible").first().waitFor();
       await page.locator("#run:not(.busy)").waitFor();
       says = await page.locator("#verdict .says").textContent();
@@ -230,7 +259,14 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
   await page.goto(`${home}/#${board.found[1].address}`);
   await page.locator("#opened-title").filter({ hasText: board.found[1].title }).waitFor({ timeout: 60000 }).then(() => want(true, `${kind}: a link to a found one opens it`), () => want(false, `${kind}: a link to a found one opens it`));
   if (kind === "desktop") for (const link of new Set(await page.locator("a[href]").evaluateAll((all) => all.map((a) => a.href)))) {
-    if (link.startsWith(home)) { const id = new URL(link).hash.slice(1); want(!id || await page.locator(`[id="${id}"]`).count() === 1, `link: #${id}`); continue; }
+    if (link.startsWith(home)) {
+      const target = new URL(link), id = target.hash.slice(1);
+      const path = target.pathname === "/" ? "index.html" : target.pathname.slice(1);
+      const local = join(dist, path);
+      want(existsSync(local) && (!id || readFileSync(local,"utf8").includes(`id="${id}"`)), `local link: ${path}#${id}`);
+      continue;
+    }
+    if (process.env.LOCAL_LINKS_ONLY === "1") continue;
     const answer = await fetch(link, { signal: AbortSignal.timeout(30000) }).then((a) => a.status, (e) => String(e));
     want(answer === 200, `link: ${answer} ${link.split("#")[0]}`);
   }
@@ -239,6 +275,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
 }
 const calm = await (await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } })).newPage();
 await calm.goto(home + "/");
+await calm.locator(".tab b").first().waitFor({ state: "attached" });
 want(await calm.evaluate(() => getComputedStyle(document.querySelector(".tab b")).transitionDuration === "0s" && getComputedStyle(document.documentElement).scrollBehavior === "auto"), "reduced motion: nothing moves");
 await browser.close(); server.close();
 console.log(bad.length ? `${bad.length} bad` : "all good");

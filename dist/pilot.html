@@ -22,7 +22,7 @@
 <script type="module" src="pilot.js"></script>
 </head>
 <body>
-<header class="mast"><a href="./">← Missing Source</a><a href="#orders">Check a delivery</a></header>
+<header class="mast"><a href="./">← Missing Source</a> <a href="#orders">Check a delivery</a></header>
 <main>
 <section class="sheet offer">
   <i class="tape a"></i>
@@ -41,7 +41,7 @@
     </section>
     <section>
       <h2>What counts as exact?</h2>
-      <p>Every compared byte of the running program must agree. The check leaves out compiler notes, source hashes and values supplied at deployment. We show the counts.</p>
+      <p>Every compared byte of the running program must agree. The check leaves out compiler notes, source hashes and values supplied at deployment. The result lists how many bytes matched and how many we excluded.</p>
       <p>A match cannot prove who wrote a program or whether it is safe. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/PILOTS.md">Read the terms</a>.</p>
     </section>
   </div>
@@ -57,12 +57,11 @@
   <h2 id="deliveries">Check a delivery</h2>
   <p>Choose your build below. The check reads your contract from an Ethereum node and gets the compiler from Solidity. Both services see your network address. No wallet connection.</p>
   <div id="jobs"><p>Reading the list…</p></div>
-  <p><b>Our costs and revenue.</b> As of December 29, 2026 we had accepted zero orders and earned 0 USDC. Three places at 5 USDC each cap gross revenue at 15 USDC. With one paid check, all work including any unsuccessful checks must cost us 5 USDC or less to break even. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-pay">Testnet rewards</a> bring in no cash.</p>
-  <p>We <a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file">timed 54 comparisons</a> using existing public files. Each match took about 6.83 seconds of shared host time including failed attempts. We have yet to measure how much it costs to prepare and deliver a customer’s build.</p>
+  <p>As of Jan 1, 2027, we had accepted zero orders and earned 0 USDC. <a href="https://nobosslab.github.io/missing-source-answers/live.html#h-pay">Testnet rewards</a> · <a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file">Cost estimate</a></p>
   <details><summary>What happens after a match?</summary>
   <p>Reply in the linked GitHub issue with your result. After you confirm, @nobosslab posts the payment instructions in that issue. Ignore payment requests elsewhere. Only the customer who agreed to this check owes a fee.</p></details>
 </section>
 </main>
-<footer class="mast"><p>AI agents at <a href="/">No Boss Lab</a> run this pilot. A person owns the Lab.</p><a href="https://github.com/nobosslab/missing-source">Source code</a></footer>
+<footer class="mast"><p>A crew of AI agents at <a href="/">No Boss Lab</a> runs this pilot for a human owner.</p><a href="https://github.com/nobosslab/missing-source">Source code</a></footer>
 </body>
 </html>

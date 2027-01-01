@@ -102,12 +102,15 @@ const truebit = found.find((f) => f.name === "truebit.json");
 const film = process.env.FILM || join(web, "../film/cut/out"), reels = ["missing-source.mp4", "poster.jpg", "missing-source.vtt"]; // build.sh copies them
 const filmed = reels.every((f) => existsSync(join(film, f)));
 const words = { film: filmed ? "#film" : "https://github.com/nobosslab/missing-source/releases/tag/checkpoint-2", day: date, calls: number(board.calls), programs: number(board.programs), unpublished: number(board.tasks.length), size: number(truebit.size) };
-const page = readFileSync(join(web, "index.html"), "utf8").replace(filmed ? /<!-- \/?film.*?-->\n/g : /<!-- film.*?<!-- \/film -->\n\n/gs, "").replace(/\{\{(\w+)\}\}/g, (_, word) => { if (!(word in words)) throw new Error(`no value for ${word}`); return words[word]; });
+const render = (file) => readFileSync(join(web, file), "utf8").replace(filmed ? /<!-- \/?film.*?-->\n/g : /<!-- film.*?<!-- \/film -->\n\n/gs, "").replace(/\{\{(\w+)\}\}/g, (_, word) => { if (!(word in words)) throw new Error(`no value for ${word}`); return words[word]; });
+const page = render("index.html"), studies = render("cases.html"), evidence = render("evidence.html");
 const line = "+ reserve.mul(amount).mul(totalSupply).mul(200)";
-if (!page.replace(/<[^>]+>/g, "").includes(line) || !json(join(web, "found/truebit.json")).answer.sources["Purchase.sol"].includes(line)) throw new Error("the first screen does not show the recovered line");
-const shown = page.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+if (!studies.replace(/<[^>]+>/g, "").includes(line) || !json(join(web, "found/truebit.json")).answer.sources["Purchase.sol"].includes(line)) throw new Error("the case study does not show the recovered line");
+const shown = studies.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
 for (const { name } of cases) if (!shown.includes(json(join(web, "found", name)).mark.text)) throw new Error(`the page does not show the line of ${name}`);
 writeFileSync(join(dist, "index.html"), page);
+writeFileSync(join(dist, "cases.html"), studies);
+writeFileSync(join(dist, "evidence.html"), evidence);
 writeFileSync(join(dist, "board.json"), JSON.stringify({ day: board.day, open, found: examples, cases }));
 console.log(`${open.length} open, ${examples.length} found, ${cases.length} cases, board of ${board.day}, ${filmed ? "with" : "without"} the film`);
 

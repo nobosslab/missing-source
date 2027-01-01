@@ -1,6 +1,3 @@
-import { mountRace } from "./race.mjs";
-import races from "./race.json" with {type:"json"};
-import { archive, replay, scenario } from "./replay.mjs";
 import { compare as compareReports, contractAddress, recount, returns, standing } from "./compare.mjs";
 import { locate, readSubmission } from "./submission.mjs";
 import trace from "./miners.json" with {type:"json"};
@@ -8,11 +5,24 @@ import trace from "./miners.json" with {type:"json"};
 import { AGREES, DIFFERS, LEFT_OUT, FROM_CHAIN, Problem, build, codeAt, compare, compiler, sourceOf } from "./check.js";
 
 const $ = (id) => document.getElementById(id);
-mountRace(races);
+import { el, number, short, tabs } from "./elements.mjs";
+
+// Earlier hand-ins and shared links address the sections by fragment.
+function movedSection() {
+  const part = location.hash.slice(1);
+  if (["h-first", "first-stamp", "cases", "h-cases"].includes(part)) {
+    location.replace("cases.html#" + part);
+  } else if (["replay", "lead", "history-heading", "run-replay", "replay-result", "replay-detail", "order-history", "order-table", "build-race", "race-heading", "race-lines", "race-copy", "race-select", "race-figure", "race-prev", "race-next"].includes(part)) {
+    location.replace("evidence.html#" + part);
+  }
+}
+movedSection();
+addEventListener("hashchange", movedSection);
+
 // The board is added above these sections after the first HTML layout. A direct
 // link can land inside that new board. Let a reader who already moved keep their place.
 const targetAtOpen = location.hash;
-const targetBelowBoard = ["#build-race", "#replay", "#pay", "#pilot", "#status", "#check", "#join"].includes(targetAtOpen);
+const targetBelowBoard = ["#pay", "#pilot", "#status", "#check", "#join", "#board", "#reports", "#ran"].includes(targetAtOpen);
 const readerMoved = new AbortController();
 if (targetBelowBoard) {
   for (const event of ["pointerdown", "wheel", "keydown", "touchstart", "hashchange"]) {
@@ -21,37 +31,8 @@ if (targetBelowBoard) {
 }
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const number = (n, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
-const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-function el(tag, props = {}, ...inside) {
-  const { data, ...rest } = props, made = Object.assign(document.createElement(tag), rest);
-  Object.assign(made.dataset, data);
-  made.append(...inside);
-  return made;
-}
 /** The same address always gives the same poster. */
 const dice = (address, n) => parseInt(address.slice(2 + n * 2, 4 + n * 2), 16) / 256;
-
-// Tabs with the address, some already gone
-
-function tabs(button, address, seed, count) {
-  const gone = new Set([seed % count, (seed * 3 + 1) % count, ...(seed % 2 ? [(seed * 5 + 4) % count] : [])]);
-  const strips = Array.from({ length: count }, (_, i) => el("span", { className: gone.has(i) ? "tab gone" : "tab" }, el("b", {}, short(address))));
-  const said = el("span", { className: "said" });
-  button.classList.add("tabs");
-  button.setAttribute("aria-label", `Copy the address ${address}`);
-  button.replaceChildren(...strips, said);
-  said.setAttribute("role", "status");
-  let left = strips.filter((s) => !s.classList.contains("gone"));
-  button.addEventListener("click", async (event) => {
-    try { await navigator.clipboard.writeText(address); said.textContent = "Address copied"; } catch { said.textContent = address; }
-    const strip = left.find((s) => s.contains(event.target)) ?? left.at(-1);
-    if (strip && left.length > 1) { strip.classList.add("gone"); left = left.filter((s) => s !== strip); }
-    clearTimeout(button.timer);
-    button.timer = setTimeout(() => { said.textContent = ""; }, 4000);
-  });
-}
-for (const button of document.querySelectorAll("button.tabs")) tabs(button, button.dataset.address, +button.dataset.seed, innerWidth < 700 ? 9 : 22);
 
 // The board
 
@@ -267,7 +248,7 @@ $("change").addEventListener("click", () => {
 
 /** Until a source is loaded there is nothing to press: a click would be lost, so the buttons are grey. */
 function ready(is) {
-  $("go").textContent = is ? "Compile and compare it now" : "One moment …";
+  $("go").textContent = is ? "Check Truebit" : "Loading…";
   for (const id of ["run", "go", "file", "text", "change", "undo"]) $(id).disabled = !is;
 }
 function loadFailed(problem, retry) {
@@ -344,6 +325,11 @@ $("run").addEventListener("click", async () => {
   if (now.stop) { now.stop.abort(); return; }
   if (!now.entry) return;
   restart();
+  // Keep the result beside the button when a case link opened the long example list.
+  if (!now.entry.submission && location.hash === "#check") {
+    readerMoved.abort();
+    $("run").closest(".run").scrollIntoView({ block: "start", behavior: "instant" });
+  }
   const { entry, answer, sources } = { ...now, sources: { ...now.sources } };
   const stop = now.stop = new AbortController(), { signal } = stop, verdict = $("verdict");
   verdict.textContent = "Checking against Ethereum …";
@@ -565,76 +551,6 @@ function orderTable({byOrder, winners}) {
     el("thead", {}, el("tr", {}, ...head)), el("tbody", {}, ...rows));
 }
 
-/** The replay uses the earlier pages, never the latest reports shown above. */
-let timeline, replayResult;
-const utcMinute = n => new Date(n).toISOString().slice(5, 16).replace("T", " ");
-const explorer = "https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Ftest.finney.opentensor.ai%3A443#/explorer/query/";
-function showOrder() {
-  const order = Number($("order-history").value);
-  const rows = replayResult.answers.filter(a => a.order === order).sort((a,b) => a.block - b.block);
-  const cell = v => el("td", {}, v);
-  const table = el("table", {}, el("caption", {}, "Order " + order + " · " + rows.length + " submissions"),
-    el("thead", {}, el("tr", {}, ...["Promise", "Report", "Lookup", "Result"].map(k => el("th", {scope:"col"}, k)))),
-    el("tbody", {}, ...rows.map(a => el("tr", {},
-      cell(el("a", {href:explorer+a.block, title:"Block " + number(a.block)}, utcMinute(a.at))),
-      cell(el("a", {href:"https://github.com/nobosslab/missing-source-answers/tree/" + a.revision + "/verdicts",
-        title:a.revision}, utcMinute(a.published))),
-      cell(a.state === "solved" ? "Full" : a.state === "unknown" ? "Unknown" : "No full score"),
-      cell(a.outcome === "skipped" ? "Skipped" : "Won points")))));
-  $("order-table").replaceChildren(table);
-}
-function displayReplay() {
-  const r = replayResult = replay(timeline, trace, Number($("lead").value));
-  const other = r.skipped - r.warnings - r.unknown;
-  const stat = (n, label, cls) => el("span", {className:cls}, el("b", {}, n.toString()), " " + label);
-  const blocks = [r.warnings, r.unknown, other].map((n,i) => {
-    const bar = el("i", {className:["warned","unclear","early"][i]});
-    bar.style.flex = n + " 1 0%";
-    return bar;
-  });
-  const result = el("div", {},
-    el("p", {className:"lead"}, r.warnings + " of " + r.skipped + " skips could have drawn a warning."),
-    el("div", {className:"replay-bar", ariaHidden:"true"}, ...blocks),
-    el("p", {className:"replay-key"}, stat(r.warnings,"full score","warned"),stat(r.unknown,"unknown","unclear"),stat(other,"no full score","early")),
-    el("p", {}, r.falseWarnings + " of " + r.winners + " winning submissions flagged. " +
-      "Every new answer in " + r.complete + " of " + r.commitments + " commitments would have been flagged."));
-  if (r.unknown) result.append(el("p", {className:"lookup-hint"}, "Unknown means the reports disagreed for that order."));
-  const {runs, over} = scenario(r);
-  result.append(el("details", {id:"replay-cost"},
-    el("summary", {}, "Would the proposed price cover the work?"),
-    el("p", {}, "Suppose each warning prevents a whole run and each remaining submission costs 1.90 USD. A 15 USD order could pay miners at most 7.50 USD, enough for three runs."),
-    el("p", {}, "Runs left on orders 1 through 6 would be " + runs.join(", ") + ". ",
-      el("b", {}, over + " of 6 orders would still exceed the budget.")),
-    el("p", {className:"lookup-hint"}, "These are assumptions. We can’t see actual miner expenses. ",
-      el("a", {href:"https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md#how-many-runs-could-the-order-cover"}, "Compare three price ranges"))));
-  $("replay-result").replaceChildren(result);
-  $("replay-detail").hidden = false;
-  showOrder();
-}
-$("order-history").replaceChildren(...trace.orders.map((_,i) => el("option", {value:String(i+1)}, "Order " + (i+1))));
-$("order-history").addEventListener("change", showOrder);
-async function runReplay() {
-  const button = $("run-replay");
-  button.disabled = true;
-  try {
-    if (!timeline) {
-      $("replay-result").textContent = "Reading 42 saved pairs of reports…";
-      const r = await fetch("lookup.json", {signal:AbortSignal.timeout(12000)});
-      if (!r.ok) throw Error();
-      timeline = await archive(await r.text());
-    }
-    displayReplay();
-    button.hidden = true;
-  } catch {
-    timeline = null;
-    $("replay-result").textContent = "Cannot check this archive. Retry or use the offline replay.";
-    $("replay-detail").hidden = true;
-    button.hidden = false;
-  } finally { button.disabled = false; }
-}
-$("run-replay").addEventListener("click", runReplay);
-$("lead").addEventListener("change", () => { if (!$("run-replay").disabled) runReplay(); });
-
 /** A deliberate click reads two timestamped reports. The compiler stays usable if either machine is down. */
 $("compare").addEventListener("click", async () => {
   const button = $("compare"), status = $("agreement");
@@ -686,11 +602,11 @@ $("compare").addEventListener("click", async () => {
       ...(chain ? [chain] : []),
       el("small", {}, `Reported at ${when.join(" and ")} UTC. Submissions can repeat. They don’t count customers.`));
   } catch {
-    status.textContent = "Could not compare both files. Open their links below or try again. You can still check a source here.";
+    status.textContent = "Could not compare both files. Open their links above or try again. You can still check a source here.";
   } finally { button.disabled = false; }
 });
 
-const answer = await fetch("board.json?v=cases30", { signal: AbortSignal.timeout(20000) }).catch(() => null);
+const answer = await fetch("board.json?v=lookup01", { signal: AbortSignal.timeout(20000) }).catch(() => null);
 if (!answer?.ok) { $("go").textContent = "Not loaded"; $("go-note").textContent = "The page did not load completely. Please load it again."; throw new Error("board.json did not load"); }
 const board = await answer.json();
 const examples = [...board.found.slice(0, 1), ...board.cases, ...board.found.slice(1)];
@@ -704,13 +620,12 @@ async function checkCase(entry) {
   if (!now.stop) $("run").click();
   $("run").focus({ preventScroll: true });
 }
-for (const entry of board.cases) {
-  const check = document.querySelector(`[data-check="${entry.name}"]`), read = document.querySelector(`[data-read="${entry.name}"]`);
-  check.addEventListener("click", () => checkCase(entry));
-  read.addEventListener("click", () => show(entry));
-  check.disabled = read.disabled = false;
-}
-if (!selection) await choose(first);
+// Only select a named example in the reviewed local collection. Verification
+// reaches the Ethereum node only after the visitor asks for it.
+const params = new URLSearchParams(location.search);
+const example = params.get("example");
+const chosen = example && examples.find(f => f.name === example + ".json");
+if (!selection) await choose(chosen || first);
 if (initialJudgeVisit && location.hash === "#judges" && revision === 1 && !now.entry?.submission) {
   // The example buttons above the score card have only just acquired their height.
   await document.fonts.ready;
@@ -730,5 +645,12 @@ if (targetBelowBoard) {
   }
   readerMoved.abort();
 }
-const asked = examples.find((f) => `#${f.address}` === location.hash.toLowerCase());
+const asked = examples.find(f => "#" + f.address === location.hash.toLowerCase());
 if (asked) await show(asked);
+else if (chosen && params.get("read") === "1") {
+  // Closing a dialog and reloading should keep the selected example.
+  const path = new URL(location.href);
+  path.searchParams.delete("read");
+  history.replaceState(null, "", path);
+  await show(chosen);
+}

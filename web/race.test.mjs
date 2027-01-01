@@ -14,8 +14,8 @@ test("the saved local trial includes misses, the two full last attempts and the 
   assert.equal(Math.round((1-a[3].elapsed/a[2].elapsed)*100),31);
   assert.equal(Math.round((a[3].cpu/a[2].cpu-1)*100),8);
   assert.equal(races.filter(([,,s,p])=>s[0]&&p[2]<s[2]).length,18);
-  const page=readFileSync(new URL("./index.html",import.meta.url),"utf8");
-  for(const s of ["31% sooner","21 of 32","8% more compiler CPU time","27 matches","18 of 21 shared matches","all 577 attempts"])assert(page.includes(s));
+  const page=readFileSync(new URL("./evidence.html",import.meta.url),"utf8");
+  for(const s of ["31% sooner","21 of 32","8% more compiler CPU time","27 matches","18 of the 21 shared matches","all 577 attempts"])assert(page.includes(s));
 });
 
 test("every order tells the outcomes of both searches and includes the extra attempts",()=>{
