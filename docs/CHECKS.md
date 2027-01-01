@@ -35,7 +35,11 @@ node --test web/replay.test.mjs
 
 ### Did anyone come back?
 
-[Recount the keys](https://nobosslab.com/missing-source/#reports) uses the current reports. We start at block **8,762,131**, the first block at or after December 28 at 20:30 UTC, two minutes after the lookup went live. At the December 29 reading at 08:38 UTC, zero of the 14 keys had submitted again. There were zero new submissions by other outside keys as well.
+[Recount the keys](https://nobosslab.com/missing-source/#reports) uses the current reports. We start at block **8,762,131**, the first block at or after December 28 at 20:30 UTC, two minutes after the lookup went live. On January 1, 2027 at 20:14 UTC we saw zero of the original 14 keys return and zero submissions from other outside keys. There were no new outside answers to grade. An empty interval has no skip rate.
+
+We compared [one revision of both reports](https://github.com/nobosslab/missing-source-answers/tree/3b505138af7e28e2106d798c2f5b23e385815ddc/verdicts), published at 20:16:40 UTC. The two rounds ended at 20:14:36 and 20:14:11 UTC. Both machines agreed on ten daily task lists and all 76 submissions. They gave 18 grades and recorded 16 exact matches. We run both machines. Only one sets weights.
+
+Repeat the count offline from a checkout with `node --test web/reports.test.mjs` (Node 24). The [test](../web/reports.test.mjs) checks the original Git object IDs of [both saved files](../web/reports/2027-01-01), then applies the normal freshness check at the time we read them. For current results, use **Compare current reports** on the site.
 
 A return needs a new submission in both reports by a key from the original 14. We count a **daily board grade** separately. Both machines must show a grade, a listing day and the board. An order for that address at or before the promise disqualifies it. A skip alone never counts as a grade. Both reports have to include all 12 original orders. A stale report or a disagreement suspends the count. We exclude the same six Lab keys throughout. Private payments and control of keys are unobserved.
 

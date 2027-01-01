@@ -175,6 +175,16 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
     want(await header.first().getAttribute("href") === "#judges" && await header.nth(1).innerText() === "GitHub",
       kind + ": the short path is here, GitHub is second");
     await page.getByRole("link", { name: "For judges" }).click();
+    const rubric = page.locator("#judges");
+    const weights = await rubric.locator("tbody th b").allTextContents();
+    want(weights.join() === "30%,25%,15%,10%,10%,10%" && await rubric.locator("tbody tr a").count() === 6,
+      kind + ": each weighted criterion has a check, largest first");
+    await wide("at the criteria");
+    await picture("judges", rubric);
+    // A prior case link can carry ?example= through both in-page jumps.
+    const expectedOrder = new URL("#first-order", page.url());
+    await page.locator("#judge-order").click();
+    await page.waitForURL(expectedOrder.href, { timeout: 10000 });
     const outside = entries.filter(e => !e.ours).sort((a,b) => a.order - b.order);
     const ours = entries.find(e => e.block === 8733469);
     const cases = [...outside, ours];
@@ -190,7 +200,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
       want(words.includes(label) && words.includes(promise) && words.includes(hotkey) && words.includes(digest) &&
         words.includes(order ? "Outside miner" : "Our miner"), kind + ": full score for " + label);
       await wide("at " + label);
-      if (order === 1) await picture("order-1-score", page.locator("#judges"));
+      if (order === 1) await picture("order-1-score", page.locator("#first-order"));
 
       const request = page.waitForRequest(r => r.method() === "POST" && r.url().startsWith("https://ethereum-rpc.publicnode.com/"));
       await verify.click();
@@ -234,7 +244,7 @@ for (const [kind, options] of [["desktop", { viewport: { width: 1440, height: 90
         kind + ": no button for an absent or altered file");
       await page.unroute("**/submissions.json");
     }
-    await picture("missing", page.locator("#judges"));
+    await picture("missing", page.locator("#first-order"));
   }
 
   await page.locator("#board").scrollIntoViewIfNeeded();

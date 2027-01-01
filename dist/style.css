@@ -313,7 +313,7 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
 .score-paper { box-shadow: 0 2px 6px #0002; border: 1px solid var(--ink); padding: clamp(20px,3vw,40px); overflow-wrap: anywhere; }
 .score-paper .tape.a { top: -13px; left: 36%; rotate: -4deg; }
 .score-paper h3 { font-size: clamp(24px, 2.5vw, 40px); }
-#judges, #score-result { scroll-margin-top: 24px; }
+#judges, #first-order, #score-result { scroll-margin-top: 24px; }
 .offer small { display: block; margin-top: 6px; }
 .score-paper .sample-orders { margin-top: 22px; gap: 6px; border-top: 1px solid; padding-top: 15px; }
 .sample-orders button { font: 600 15px/1.25 Franklin,sans-serif; padding: 10px 13px; background: transparent; border: 1px solid var(--ink); }
@@ -398,7 +398,7 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
  .race-choice select{min-width:110px;flex:1}
 }
 
-/* Lead with the lookup. Keep the paper poster for examples and the score card. */
+/* Contract check and evidence for the six judging criteria. */
 #status .inner, .evidence-page { padding-top: clamp(32px,5vw,76px); }
 #h-status, .evidence-page h1 { font-size: clamp(40px,6.1vw,90px); line-height: .98; letter-spacing: -.038em; }
 #h-status { max-width: 17em; }
@@ -431,4 +431,27 @@ dialog::backdrop { background: rgb(17 17 17 / .72); }
   .top { grid-template-columns: minmax(0,1fr); }
   .top .line { grid-row: 3; }
   .top nav { justify-content: flex-start; column-gap: 16px; }
+}
+
+#judges { max-width: 1440px; margin-inline: auto; }
+#judges h2 { font-size: clamp(38px, 5vw, 72px); }
+.asof { margin-top: 16px; }
+.rubric { margin-top: 24px; background: var(--paper); }
+.rubric th, .rubric td { padding: 12px clamp(12px,1.45vw,22px); }
+.rubric thead { background: var(--ink); color: var(--paper); }
+.rubric thead th { font-size: 15px; }
+.rubric th:first-child { width: 36%; }
+.rubric th:nth-child(2) { width: auto; }
+.rubric tbody th { font-size: 17px; }
+.rubric b { float: right; margin-left: 10px; font-variant-numeric: tabular-nums; }
+.rubric a { font-weight: 650; }
+#reports { scroll-margin-top: 16px; }
+@media (max-width: 850px) {
+  .rubric thead { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }
+  .rubric tbody tr, .rubric tbody th:first-child, .rubric td { display: block; width: 100%; }
+  .rubric tbody tr { padding: 10px 12px 12px; }
+  .rubric tbody th, .rubric td { padding: 0; }
+  .rubric tbody th { display: flex; justify-content: space-between; gap: .5em; margin-bottom: 4px; font-size: 16px; }
+  .rubric b { margin-left: 0; }
+  .rubric td, .asof { font-size: 16px; }
 }

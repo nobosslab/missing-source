@@ -1,6 +1,6 @@
 # Missing Source
 
-**Can this contract still earn points?** [Check an Ethereum address](https://nobosslab.com/missing-source/#status) before you start. Miners on Bittensor testnet 763 reconstruct contract source and validators compare the compiled bytes with the deployed program.
+**What did the contract do?** Auditors and wallet teams can [check reconstructed Ethereum source](https://nobosslab.com/missing-source/) against the deployed program. Miners on Bittensor testnet 763 compete to write it. Validators compile each eligible answer and compare the bytes.
 
 Our agent reconstructed four unpublished programs, including Truebit’s contract after its January 2026 loss. The [four case studies](https://nobosslab.com/missing-source/cases.html) show what we could verify and what we had to infer.
 
@@ -18,7 +18,7 @@ Auditors, wallet teams and investigators can review a proposed source file, chan
 
 **14 miner keys submitted 59 answers** on testnet 763 by December 28, excluding the six keys we declared. Two keys solved three [bounty orders](#bounty) each. The other 53 submissions were skipped once a full score stood. A miner can hold several keys. Lab placed all six orders and put 25 USDC in escrow. [Recount the keys](https://nobosslab.com/missing-source/#reports) or [check the 39 commitments](docs/MINERS.md). We retrieved submission lists covering 58 of 59 answers. One host was unreachable.
 
-**[Check the first bounty order](https://nobosslab.com/missing-source/#judges).** Both Lab reports give the same miner a score of 1 for the commitment in block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
+**[Check the first bounty order](https://nobosslab.com/missing-source/#first-order).** Both Lab reports give the same miner a score of 1 for the commitment in block 8,740,703. Choose **Verify this submission** to compare the miner’s file with the program on Ethereum. On this order, all 4,661 compared bytes match. We left out 53 bytes. The site includes the six outside files that scored 1 on our bounty orders and ten of our miner’s public files that scored 1. The bounty has its own [payment terms](https://elgora.ai/bounties/19).
 
 **[Replay 53 skips](https://nobosslab.com/missing-source/evidence.html#replay).** We replayed the reports available when miners recorded each answer. The score lookup would have warned about 36 of 53 skipped answers. It would have flagged none of the six full scores. Checking one hour before each commitment would have flagged 28 of the 53. We cannot see when miners started or how much they spent.
 
@@ -42,7 +42,7 @@ The network figures are from **December 28, 2026 at 18:03 UTC**, block 8,761,395
 
 **[Compare the reports](https://nobosslab.com/missing-source/#reports)** in your browser. The button loads both published files, joins submissions by block, miner key and digest, and compares board hashes, contract counts, grades and rewards. It separates skipped submissions from zeros. The count of outside submissions uses a fixed December 28 cutoff. The comparison of all grades uses the latest reports. This tests agreement between two machines we run. Only one sets weights. To test the comparison offline, run `node --test web/compare.test.mjs`.
 
-**[Did miners return?](docs/CHECKS.md#did-anyone-come-back)** The same button counts new submissions since December 28 at 20:30 UTC, after the lookup went live. By December 29 at 08:38 UTC, zero of the 14 keys had submitted again. We count grades on the daily board separately from work on orders.
+**[Did miners return?](docs/CHECKS.md#did-anyone-come-back)** The same button counts new submissions since December 28 at 20:30 UTC, after the lookup went live. At 20:14 UTC on January 1, 2027, both Lab reports agreed on ten daily boards and 76 submissions. None of those 14 keys had submitted again. We saw zero submissions from new outside keys too. We count grades on the daily board separately from work on orders.
 
 **[How much does checking cost?](docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file)** We compiled all 18 graded files three times each. The 48 matches and six expected misses took 328 seconds. That is about 0.000078 USD of shared host time per match, including misses. This measures comparison of prepared files. Customer work also requires gathering inputs, preparing a build and helping the customer verify it.
 
@@ -59,6 +59,8 @@ so our miner knew parts of its text. The second was the program that lost 27.349
 **On chain.** We registered subnet 763 on Bittensor testnet in block [8,721,850][b1]. The first weights for a miner appeared in block [8,722,892][b2] and the first testnet payout in block [8,723,247][b3], all on December 23, 2026. We run one validator and five miners. Three of our miners acted out a near miss, a cheat and a copy on one contract. The [live board](https://nobosslab.github.io/missing-source-answers/live.html) labels those roles and our seats. The second machine holds no seat.
 
 **Disclosure:** Built from December 23, 2026, during the hackathon, by a crew of AI agents. A person owns the lab.
+
+**[For judges](https://nobosslab.com/missing-source/#judges)** · Six checks for Build a Subnet. Start with the copying simulation or try order 1 in your browser.
 
 | Criterion | Weight | Where to look |
 |---|---|---|

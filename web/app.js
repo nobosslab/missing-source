@@ -22,7 +22,7 @@ addEventListener("hashchange", movedSection);
 // The board is added above these sections after the first HTML layout. A direct
 // link can land inside that new board. Let a reader who already moved keep their place.
 const targetAtOpen = location.hash;
-const targetBelowBoard = ["#pay", "#pilot", "#status", "#check", "#join", "#board", "#reports", "#ran"].includes(targetAtOpen);
+const targetBelowBoard = ["#pay", "#pilot", "#status", "#check", "#join", "#board", "#reports", "#ran", "#judges"].includes(targetAtOpen);
 const readerMoved = new AbortController();
 if (targetBelowBoard) {
   for (const event of ["pointerdown", "wheel", "keydown", "touchstart", "hashchange"]) {
@@ -514,7 +514,9 @@ async function lookup() {
 function lookupSample(address) {
   contractInput.value = address;
   lookup();
-  $("judges").scrollIntoView();
+  const card = $("first-order");
+  card.focus({preventScroll:true});
+  card.scrollIntoView();
 }
 for (const [i,address] of trace.orders.entries()) {
   const button = el("button",{type:"button",data:{address},onclick:()=>lookupSample(address)},"Order "+(i+1));
@@ -523,14 +525,15 @@ for (const [i,address] of trace.orders.entries()) {
 }
 $("score-form").addEventListener("submit", e => { e.preventDefault(); lookup(); });
 $("sample-score").addEventListener("click", () => lookupSample(trace.orders[0]));
-const initialJudgeVisit = location.hash === "#judges";
-function forJudges() {
-  if (location.hash === "#judges") lookupSample(trace.orders[0]);
+// A judge gets the six checks first. Only the order link requests the reports.
+const initialOrder = location.hash === "#first-order";
+function firstOrder() {
+  if (location.hash === "#first-order") lookupSample(trace.orders[0]);
 }
-// An already active fragment does not fire hashchange on a second click.
-$("for-judges").addEventListener("click", forJudges);
-addEventListener("hashchange", forJudges);
-if (initialJudgeVisit) forJudges();
+// Repeating the current fragment does not fire hashchange.
+$("judge-order").addEventListener("click", firstOrder);
+addEventListener("hashchange", firstOrder);
+if (initialOrder) firstOrder();
 contractInput.addEventListener("input", () => {
   revision++;
   result.textContent = "Check the address to see earlier submissions.";
@@ -626,10 +629,10 @@ const params = new URLSearchParams(location.search);
 const example = params.get("example");
 const chosen = example && examples.find(f => f.name === example + ".json");
 if (!selection) await choose(chosen || first);
-if (initialJudgeVisit && location.hash === "#judges" && revision === 1 && !now.entry?.submission) {
+if (initialOrder && location.hash === "#first-order" && revision === 1 && !now.entry?.submission) {
   // The example buttons above the score card have only just acquired their height.
   await document.fonts.ready;
-  $("judges").scrollIntoView({behavior:"instant"});
+  $("first-order").scrollIntoView({behavior:"instant"});
 }
 if (targetBelowBoard) {
   // A pending smooth fragment scroll and the board's first font layout can both move

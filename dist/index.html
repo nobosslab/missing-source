@@ -6,33 +6,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light only">
 <meta name="referrer" content="no-referrer">
-<title>Missing Source · Check a contract’s score</title>
-<meta name="description" content="Check Ethereum contract scores on Bittensor testnet 763. Compile a source file, see what matched and review the scoring rules.">
+<title>Missing Source · Reconstruct Ethereum contracts</title>
+<meta name="description" content="Check a miner’s reconstructed source against the contract on Ethereum. See who earned points on Bittensor testnet 763.">
 <link rel="canonical" href="https://nobosslab.com/missing-source/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Missing Source">
 <meta property="og:url" content="https://nobosslab.com/missing-source/">
-<meta property="og:title" content="Missing Source · Check a contract’s score">
-<meta property="og:description" content="Check Ethereum contract scores on Bittensor testnet 763. Compile a source file, see what matched and review the scoring rules.">
+<meta property="og:title" content="Missing Source · Reconstruct Ethereum contracts">
+<meta property="og:description" content="Check a miner’s reconstructed source against the contract on Ethereum. See who earned points on Bittensor testnet 763.">
 <meta property="og:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Missing contract source with a red Found stamp">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Missing Source · Check a contract’s score">
-<meta name="twitter:description" content="Check Ethereum contract scores on Bittensor testnet 763. Compile a source file, see what matched and review the scoring rules.">
+<meta name="twitter:title" content="Missing Source · Reconstruct Ethereum contracts">
+<meta name="twitter:description" content="Check a miner’s reconstructed source against the contract on Ethereum. See who earned points on Bittensor testnet 763.">
 <meta name="twitter:image" content="https://nobosslab.com/missing-source/paper/share.png">
 <link rel="icon" href="paper/icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=lookup01">
-<script type="module" src="app.js?v=lookup01"></script>
+<link rel="stylesheet" href="style.css?v=evidence02">
+<script type="module" src="app.js?v=evidence02"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 
 <header class="top">
   <p class="name">Missing Source</p>
-  <p class="line">Miners reconstruct Ethereum source code. Validators compile it and compare the bytes with the deployed program.</p>
+  <p class="line">Miners reconstruct unpublished Ethereum source for auditors and wallet teams. Validators compile it and compare the bytes.</p>
   <nav aria-label="Links"><a href="#judges" id="for-judges">For judges</a><a href="https://github.com/nobosslab/missing-source#missing-source">GitHub</a><a href="#film">Film</a><a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md">Pitch</a><a href="#check">Compile</a><a href="#board">Board</a><a href="#pay">Scoring</a><a href="#join">Publish</a></nav>
   <p class="state"><b>Bittensor testnet 763</b> since Dec 23, 2026 · <a href="#ran">Test results</a> · <a href="#check">Compile a file</a> · <a href="cases.html">Case studies</a> · <a href="pilot.html">5 USDC build check</a></p>
 </header>
@@ -40,42 +40,56 @@
 <main id="main">
 <section class="desk" id="status" aria-labelledby="h-status">
   <div class="inner">
-    <h1 id="h-status">Can this contract still earn points?</h1>
+    <h1 id="h-status">What did the contract do?</h1>
     <div class="lookup">
       <div>
-        <p class="lead">Check the listing and score before you start. A score of 1 leaves no points to earn.</p>
+        <p class="lead">Truebit lost about 26 million USD. Its contract source was unpublished. <a href="cases.html">See how our miner matched 8,668 bytes.</a></p>
         <form id="score-form">
-          <label for="contract-address">Ethereum contract address</label>
+          <label for="contract-address">Look up a score by Ethereum contract address</label>
           <input id="contract-address" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="0x…" maxlength="60" required>
           <div class="lookup-actions">
             <button type="submit" class="button" id="check-score">Check scores</button>
             <button type="button" id="sample-score">Try order 1</button>
           </div>
         </form>
-        <p class="lookup-hint">Lookup reads both public reports. The address stays in this tab. Verification shares it with an Ethereum node. <a href="https://github.com/nobosslab/missing-source#mine">Terminal check</a></p>
+        <p class="lookup-hint">A score of 1 leaves no points to earn. Lookup keeps the address here. Verification shares it with an Ethereum node. <a href="https://github.com/nobosslab/missing-source#mine">Terminal check</a></p>
       </div>
-      <div class="sheet score-paper" id="judges" tabindex="-1">
+      <div class="sheet score-paper" id="first-order" tabindex="-1">
         <i class="tape a"></i>
         <div id="score-result" role="status" aria-live="polite">
           <h3>Six orders, 59 submissions</h3>
-          <p>Choose an order to see who scored first. Just one of 14 submissions earned points on <a href="https://github.com/nobosslab/missing-source/issues/20">order 1</a>.</p>
+          <p>Check an outside miner’s answer without a wallet. Only one of 14 submissions scored on <a href="https://github.com/nobosslab/missing-source/issues/20">order 1</a>.</p>
         </div>
         <div class="sample-orders" role="group" aria-label="Check one of our six bounty orders" id="sample-orders"></div>
-        <p class="lookup-hint">Lab placed all six orders. Testnet points have no cash value. The <a href="https://elgora.ai/bounties/19">Elgora bounty</a> is full. A score of 1 does not guarantee a prize. <a href="evidence.html#replay">Replay the results</a></p>
+        <p class="lookup-hint">We placed all six orders. Our <a href="https://elgora.ai/bounties/19">25 USDC bounty</a> is full. A full score does not guarantee payment. <a href="evidence.html#replay">Replay the results</a></p>
       </div>
     </div>
   </div>
 </section>
 <section class="wall ran" id="ran" aria-labelledby="h-ran">
-  <h2 id="h-ran">Who earned points?</h2>
+  <div id="judges" tabindex="-1">
+    <h2 id="h-ran">Build a Subnet</h2>
+    <p class="asof"><a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#did-anyone-come-back">Jan 1, 2027 · 20:14 UTC</a>. Our two reports agree on 10 daily task lists and 76 submissions. <a href="#reports">Compare reports</a></p>
+    <table class="tried rubric">
+      <thead><tr><th scope="col">Criterion</th><th scope="col">Evidence</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Incentive mechanism <b>30%</b></th><td>Only improvements earn points. 285 copies earned zero in <a href="https://github.com/nobosslab/missing-source/blob/main/docs/INCENTIVES.md">1,000 simulated rounds</a>.</td></tr>
+        <tr><th scope="row">Technical execution <b>25%</b></th><td><a href="#first-order" id="judge-order">Try order 1</a> and verify 4,661 matching bytes. We excluded 53.</td></tr>
+        <tr><th scope="row">Market relevance <b>15%</b></th><td>2,349 wallets used <a href="cases.html#cases">one payment helper</a> with unpublished source.</td></tr>
+        <tr><th scope="row">Suitability for Bittensor <b>10%</b></th><td>Miners compete on the same contract. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md#why-bittensor">Any validator can repeat the compiler check.</a></td></tr>
+        <tr><th scope="row">Scalability and economics <b>10%</b></th><td><a href="evidence.html#sample">Server estimate</a> · 0.000078 USD per match on prepared files.</td></tr>
+        <tr><th scope="row">Go-to-market <b>10%</b></th><td><a href="pilot.html">Contract owner pilot</a> · 5 USDC per confirmed match. No sales.</td></tr>
+      </tbody>
+    </table>
+  </div>
   <div class="reports" id="reports">
     <dl class="evidence" aria-label="Testnet 763 through block 8,761,395">
       <div><dt>Outside Lab</dt><dd><b>14 keys</b> sent 59 answers</dd></div>
       <div><dt>Orders solved</dt><dd><b>6 of 6</b> by two keys</dd></div>
       <div><dt>Already solved</dt><dd><b>53 of 59</b> skipped</dd></div>
     </dl>
-    <p class="proof">Dec 28, 2026, through block 8,761,395. We excluded <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">our six keys</a>. One miner can own several. Wallets that received Lab test coins were linked to 54 of 59 submissions. Lab funded the bounty with <a href="https://elgora.ai/bounties/19">25 USDC in escrow</a>.</p>
-    <p class="proof">Including Lab, validators graded 18 of 76 submissions and found 16 exact matches. We confirmed 39 on-chain commitments. We retrieved lists for 58 of 59 outside submissions. One host was unreachable. Both reports come from Lab. Both could be wrong.</p>
+    <p class="proof">From Dec 28 at 20:30 UTC to the Jan 1 check, 0 of 14 outside keys returned. The reports show no new outside submissions. We excluded <a href="https://github.com/nobosslab/missing-source/blob/main/web/miners.json">Lab’s six keys</a>. A miner can hold several keys. Wallets that received Lab test coins were linked to 54 of 59 submissions.</p>
+    <p class="proof">Including Lab, 18 submissions received grades and 16 matched exactly. Only our validator tells the network how to divide rewards. One submission list was unavailable.</p>
     <p><a id="one" href="https://nobosslab.github.io/missing-source-answers/verdicts/one.json">Validator report</a> · <a id="two" href="https://nobosslab.github.io/missing-source-answers/verdicts/two.json">Second report</a> · <a href="evidence.html#counts">How we counted</a></p>
     <button id="compare" type="button" aria-controls="agreement">Compare current reports</button>
     <a href="evidence.html#replay">Replay the 53 skips</a>
@@ -96,8 +110,8 @@
 <section class="desk" id="check" aria-labelledby="h-check">
   <div class="inner">
     <h2 id="h-check">Compile a source file</h2>
-    <p class="intro">Your browser reads the deployed program from Ethereum and downloads the Solidity compiler (about 7 MB). Your edits stay here. Check the exclusions in each result. A byte match cannot confirm the original names, comments or intent.</p>
-    <p class="quick"><a href="cases.html">Read the four cases</a> · <button class="plain" id="go" type="button" disabled>Loading Truebit…</button><span id="go-note" role="status"></span></p>
+    <p class="intro">Your browser reads the deployed program from Ethereum and downloads the Solidity compiler (about 7 MB). Edits stay here. See exclusions in each result. A match cannot confirm original names, comments or intent.</p>
+    <p class="quick"><a href="cases.html">All four cases</a> · <button class="plain" id="go" type="button" disabled>Loading Truebit…</button><span id="go-note" role="status"></span></p>
     <fieldset class="pick" id="pick"><legend>Practice with our examples</legend></fieldset>
     <div id="submission" hidden></div>
     <div class="bench">
@@ -123,7 +137,7 @@
   <h2 id="h-board">Sample board</h2>
   <div class="board-text">
     <p class="lead">December 22, 2026 · 300 sampled blocks over 14 days. 60 contracts lacked public source. <a href="evidence.html#sample">How we sampled</a></p>
-    <p>Tap an address at the bottom of a poster to copy it. <a href="#status">Check the current score</a> before working. These values are historical. The cap uses half the estimated base fees. Sampling can skew the estimate. Current listings <code>uv run missing board</code></p>
+    <p>Tap a poster’s address to copy it. <a href="#status">Check the current score</a> before working. These estimates are historical. <a href="https://github.com/nobosslab/missing-source#mine">Current tasks</a></p>
   </div>
   <ul class="posters" id="posters"></ul>
   <p class="more"><button class="button" id="more" type="button" hidden></button></p>
@@ -133,7 +147,7 @@
 <section class="desk" id="pay" aria-labelledby="h-pay">
   <div class="inner">
     <h2 id="h-pay">How scores work</h2>
-    <p class="intro">Only improvements earn points. More users and more code raise a contract’s value, up to its fee cap.</p>
+    <p class="intro">More users and more code raise a contract’s value, up to its fee cap.</p>
 
     <figure class="worth" aria-labelledby="worth-cap">
       <figcaption id="worth-cap">Three answers to one contract, in order</figcaption>
@@ -148,12 +162,12 @@
     <div class="rules">
       <div>
         <h3>How priority works</h3>
-        <p>The miner commits the file’s fingerprint on chain. Once that block is final, the miner publishes the file. A copy submitted later cannot take the original’s place.</p>
+        <p>Miners record a file’s fingerprint on chain. They publish the file once that block is final. A later copy cannot take priority.</p>
         <p><a href="evidence.html#build-race">Try the worker experiment</a> · <a href="https://github.com/nobosslab/missing-source/blob/main/docs/PITCH.md#why-bittensor">Why Bittensor?</a></p>
       </div>
       <div>
         <h3 id="pilot">What earns cash?</h3>
-        <p>No accepted customer orders and 0 USDC earned as of Jan 1, 2027. We offer <a href="pilot.html">three build checks</a> at 5 USDC each. Pay on Base only after you confirm an on-time match.</p>
+        <p>As of Jan 1, no accepted orders or revenue. We offer <a href="pilot.html">three build checks</a> at 5 USDC each. Pay on Base only after you confirm an on-time match.</p>
         <p>All three would bring in 15 USDC before costs, less than our 25 USDC bounty. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/CHECKS.md#what-did-it-cost-to-check-a-prepared-file">Cost estimate</a></p>
       </div>
     </div>
@@ -161,11 +175,11 @@
       <caption>Scoring limits and rejection rules</caption>
       <thead class="sr"><tr><th scope="col">Submission</th><th scope="col">Decision</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Copy a published answer</th><td>A later commitment earns nothing for a repeat.</td></tr>
+        <tr><th scope="row">Copy a published answer</th><td>A later copy earns nothing.</td></tr>
         <tr><th scope="row">Call the original</th><td>Forwarding calls earns no points. The compiled answer must perform the work.</td></tr>
-        <tr><th scope="row">Wrap the deployed bytes in Solidity</th><td>Validators compare compiled functions individually. A wrapper alone matches none.</td></tr>
+        <tr><th scope="row">Wrap the deployed bytes in Solidity</th><td>A wrapper alone matches no individual functions.</td></tr>
         <tr><th scope="row">Submit an empty contract</th><td>No matched functions, no points.</td></tr>
-        <tr><th scope="row">Add a public function</th><td>One extra public function invalidates the entire answer.</td></tr>
+        <tr><th scope="row">Add a public function</th><td>The whole answer scores zero.</td></tr>
         <tr><th scope="row">Use ten identities</th><td>All answers share one contract’s maximum reward.</td></tr>
         <tr><th scope="row">List your own contract</th><td>Since Dec 26, the cap is half the estimated base fees paid by callers. In our example, spending 16 USD returns about 5 USD. Other callers’ fees count too. Sampling can overstate or understate the cap.</td></tr>
         <tr><th scope="row">Add a false comment</th><td>The compiler cannot check a comment’s truth. <a href="https://github.com/nobosslab/missing-source/blob/main/docs/MECHANISM.md#what-we-tried-against-it">See all 38 tests</a>.</td></tr>
